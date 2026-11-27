@@ -126,7 +126,7 @@ QPixmap Covers::Placeholder(const QString & Name, const QSize & Size, qreal Rati
     Clip.addRoundedRect(R, Radius, Radius);
     P.setClipPath(Clip);
     QLinearGradient Gradient(R.topLeft(), R.bottomRight());
-    Gradient.setColorAt(0, Mix(K.SurfaceElevated.lighter(125), 0.22));
+    Gradient.setColorAt(0, Mix(K.SurfaceElevated.lighter(135), 0.30));
     Gradient.setColorAt(1, Mix(K.Surface.darker(115), 0.14));
     P.fillRect(R, Gradient);
     const bool Big = R.height() >= 90;
@@ -180,35 +180,41 @@ QPixmap Covers::Cover(const Entry & E, const QSize & Size, qreal Ratio)
     {
         return Hit.value();
     }
-    const QString PlaceholderKey = QStringLiteral("ph|%1|%2x%3@%4|%5").arg(LibraryModel::DisplayName(E)).arg(Size.width()).arg(Size.height()).arg(Ratio).arg(RegionName(E.Country));
+    const QString PlaceholderKey = QStringLiteral("ph|%1|%2x%3@%4").arg(E.Display).arg(Size.width()).arg(Size.height()).arg(Ratio);
     QPixmap Fallback;
     auto PH = m_Cache.constFind(PlaceholderKey);
     if (PH == m_Cache.constEnd())
     {
-        Fallback = Placeholder(LibraryModel::DisplayName(E), Size, Ratio, RegionName(E.Country) == QStringLiteral("—") ? QString() : RegionName(E.Country));
-        if (m_Cache.size() > 600)
-        {
-            m_Cache.clear();
-        }
-        m_Cache.insert(PlaceholderKey, Fallback);
+        Fallback = Placeholder(E.Display, Size, Ratio); // (the region is already written next to the cover)
+        Insert(PlaceholderKey, Fallback);
     }
     else
     {
         Fallback = PH.value();
     }
-    if (m_Pending.contains(Key))
+    if (m_Pending.contains(Key) || m_Failed.contains(Key))
     {
         return Fallback;
     }
     const QString File = FindCoverFile(E);
     if (File.isEmpty())
     {
-        m_Cache.insert(Key, Fallback);
+        Insert(Key, Fallback);
         return Fallback;
     }
     m_Pending.insert(Key);
     Request(Key, File, E.Path, Size * Ratio);
     return Fallback;
+}
+
+// Every picture goes through here, so the cache stays bounded however the window is resized
+void Covers::Insert(const QString & Key, const QPixmap & Pixmap)
+{
+    if (m_Cache.size() >= 600)
+    {
+        m_Cache.clear();
+    }
+    m_Cache.insert(Key, Pixmap);
 }
 
 void Covers::Request(const QString & Key, const QString & File, const QString & RomPath, const QSize & PixelSize)
@@ -220,6 +226,7 @@ void Covers::Clear()
 {
     m_Cache.clear();
     m_Pending.clear();
+    m_Failed.clear();
 }
 
 void Covers::OnLoaded(const QString & Key, const QString & RomPath, const QImage & Image)
@@ -227,6 +234,7 @@ void Covers::OnLoaded(const QString & Key, const QString & RomPath, const QImage
     m_Pending.remove(Key);
     if (Image.isNull())
     {
+        m_Failed.insert(Key); // a damaged file is not decoded again at every repaint
         return;
     }
     // Key ends with "@<ratio>": the image was scaled to the pixel size, the pixmap needs the ratio back
@@ -243,7 +251,7 @@ void Covers::OnLoaded(const QString & Key, const QString & RomPath, const QImage
     Clip.addRoundedRect(QRectF(QPointF(0, 0), QSizeF(Pixmap.size()) / Pixmap.devicePixelRatio()), 8, 8);
     P.setClipPath(Clip);
     P.drawPixmap(0, 0, Pixmap);
-    m_Cache.insert(Key, Rounded);
+    Insert(Key, Rounded);
     Q_EMIT CoverReady(RomPath);
 }
 }

@@ -99,7 +99,7 @@ BrowsePage::BrowsePage(const QString & Id, LibraryModel * Model, LibraryProxy::S
     if (Scope != LibraryProxy::Recents)
     {
         connect(m_Browser->ListView()->header(), &QHeaderView::sortIndicatorChanged, this, [this](int Column, Qt::SortOrder Order) {
-            static const char * const Keys[] = {"name", "region", "size", "name", "recent", "played", "name"};
+            static const char * const Keys[] = {"name", "region", "size", "format", "recent", "played", "favorite"};
             if (Column >= 0 && Column < 7)
             {
                 Store::Instance().SetSort(Keys[Column], Order == Qt::AscendingOrder);
@@ -243,6 +243,7 @@ DisksPage::DisksPage(LibraryModel * Model, QWidget * Parent) :
     QHBoxLayout * Buttons = new QHBoxLayout;
     m_Mount = new QPushButton(Tr("Montar disco", "Mount disk"), Right);
     m_Mount->setObjectName("VxDiskMount");
+    m_Mount->setProperty("vx", "primary");
     m_Explore = new QPushButton(Tr("Explorar contenidos", "Browse contents"), Right);
     m_Explore->setObjectName("VxDiskExplore");
     m_Settings = new QPushButton(Tr("Ajustes de 64DD…", "64DD settings…"), Right);
@@ -416,6 +417,15 @@ Shell::Shell(QtRomBrowser * Source, QWidget * Parent) :
     QToolButton * Rescan = MakeTool("VxRescan", Icon::Refresh, Tr("Volver a escanear la biblioteca (F5)", "Scan the library again (F5)"));
     connect(OpenRom, &QToolButton::clicked, this, &Shell::OpenRomRequested);
     connect(Rescan, &QToolButton::clicked, this, &Shell::RefreshRequested);
+    m_Title = new QLabel(Header);
+    m_Title->setObjectName("VxPageTitle");
+    SetRole(m_Title, "title");
+    m_Count = new QLabel(Header);
+    m_Count->setObjectName("VxPageCount");
+    SetRole(m_Count, "count");
+    HeaderLayout->addWidget(m_Title);
+    HeaderLayout->addWidget(m_Count, 0, Qt::AlignVCenter);
+    HeaderLayout->addSpacing(8);
     HeaderLayout->addWidget(m_Search, 1);
     HeaderLayout->addWidget(m_ScanLabel);
     HeaderLayout->addWidget(Rescan);
@@ -481,6 +491,15 @@ Shell::Shell(QtRomBrowser * Source, QWidget * Parent) :
     connect(&Store::Instance(), &Store::DirectoriesChanged, this, &Shell::UpdateEmptyTexts);
     connect(&Store::Instance(), &Store::HistoryChanged, this, [this]() { m_Recent->Proxy()->invalidate(); });
     connect(&Store::Instance(), &Store::FavoritesChanged, this, [this]() { m_Favorites->Proxy()->invalidate(); });
+
+    // the count follows the search, the favourites and the scan
+    for (LibraryProxy * Proxy : {m_Library->Proxy(), m_Recent->Proxy(), m_Favorites->Proxy(), m_Disks->Proxy()})
+    {
+        connect(Proxy, &QAbstractItemModel::rowsInserted, this, &Shell::UpdateCount);
+        connect(Proxy, &QAbstractItemModel::rowsRemoved, this, &Shell::UpdateCount);
+        connect(Proxy, &QAbstractItemModel::modelReset, this, &Shell::UpdateCount);
+        connect(Proxy, &QAbstractItemModel::layoutChanged, this, &Shell::UpdateCount);
+    }
 
     // keyboard: Ctrl+F searches, F5 scans again
     QShortcut * Find = new QShortcut(QKeySequence::Find, this);
@@ -550,6 +569,8 @@ void Shell::UpdateHeader()
     const QString Id = CurrentPage();
     const bool Browse = Id != "disks";
     m_ViewButtons->setVisible(Browse);
+    m_Title->setText(Id == "recent" ? Tr("Recientes", "Recent") : Id == "favorites" ? Tr("Favoritos", "Favorites") : Id == "disks" ? QStringLiteral("64DD") : Tr("Biblioteca", "Library"));
+    UpdateCount();
     if (BrowsePage * Page = this->Page(Id))
     {
         const QString Mode = Page->Mode();
@@ -557,6 +578,14 @@ void Shell::UpdateHeader()
         m_List->setChecked(Mode == "list");
         m_Compact->setChecked(Mode == "compact");
     }
+}
+
+void Shell::UpdateCount()
+{
+    const QString Id = CurrentPage();
+    BrowsePage * Current = this->Page(Id);
+    const int Rows = (Current != nullptr ? Current->Proxy() : m_Disks->Proxy())->rowCount();
+    m_Count->setText(QString::number(Rows));
 }
 
 void Shell::ApplyViewMode(const QString & Mode)
@@ -581,6 +610,15 @@ void Shell::SetFilter(const QString & Text)
     m_Favorites->SetFilter(Text);
     m_Disks->SetFilter(Text);
     UpdateEmptyTexts();
+    // a search without results leaves nothing selected: select again when games come back
+    if (BrowsePage * Page = this->Page(CurrentPage()))
+    {
+        Page->Browser()->SelectFirstIfNone();
+    }
+    else
+    {
+        m_Disks->Browser()->SelectFirstIfNone();
+    }
 }
 
 void Shell::UpdateEmptyTexts()

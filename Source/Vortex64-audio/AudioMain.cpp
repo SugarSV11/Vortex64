@@ -116,6 +116,9 @@ EXPORT void CALL AiDacrateChanged(int SystemType)
         if (hack == 0x4248 /*BH*/ && SystemType != SYSTEM_PAL) BufferSize -= 16;
 
         g_SoundDriver->AI_SetFrequency(Frequency, BufferSize);
+        // The core leaves its speed limiter off when the audio sets the pace. A device that could not be opened sets none:
+        // without this the game runs as fast as the computer can.
+        g_settings->SetSyncViaAudioEnabled(g_SoundDriver->IsPlaying());
     }
     WriteTrace(TraceAudioInterface, TraceDebug, "Done");
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -93,8 +94,8 @@ private:
     QTimer m_SaveTimer;
     bool m_Dirty = false;
     QString m_SessionRom;
-    QDateTime m_SessionStarted;
-    qint64 m_SessionAccumulated = 0;
+    QElapsedTimer m_SessionClock; // monotonic: a change of the system clock does not change the play time
+    qint64 m_SessionAccumulated = 0; // milliseconds
     bool m_SessionPausedNow = false;
 };
 } // namespace Vortex

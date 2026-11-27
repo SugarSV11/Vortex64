@@ -28,6 +28,8 @@ struct Entry
     uint Crc1 = 0, Crc2 = 0;
     int Players = 0;
     bool IsDisk = false;
+    QString Display;    // DisplayName(), worked out once per scan
+    QString Search;     // every name of the game, for the search box
 };
 
 class LibraryModel : public QAbstractListModel

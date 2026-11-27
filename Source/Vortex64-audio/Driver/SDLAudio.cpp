@@ -106,7 +106,7 @@ void SDLAudioDriver::SetFrequency(uint32_t Frequency, uint32_t BufferSize)
         return;
     }
 
-    SDL_AudioSpec want, have;
+    SDL_AudioSpec want;
     SDL_zero(want);
     want.freq = (int)Frequency;
     want.format = AUDIO_S16LSB;
@@ -123,7 +123,9 @@ void SDLAudioDriver::SetFrequency(uint32_t Frequency, uint32_t BufferSize)
     want.callback = stAudioCallback;
     want.userdata = this;
 
-    SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+    // No changes allowed: SDL converts to whatever the device runs at. Accepting another frequency without resampling
+    // would play the game's samples too fast or too slow.
+    SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
     if (dev == 0)
     {
         WriteTrace(TraceAudioDriver, TraceError, "SDL_OpenAudioDevice failed: %s", SDL_GetError());

@@ -37,9 +37,11 @@ Q_SIGNALS:
 
 private:
     Covers() = default;
+    void Insert(const QString & Key, const QPixmap & Pixmap);
     void Request(const QString & Key, const QString & File, const QString & RomPath, const QSize & PixelSize);
 
     QHash<QString, QPixmap> m_Cache;
     QSet<QString> m_Pending;
+    QSet<QString> m_Failed;
 };
 } // namespace Vortex

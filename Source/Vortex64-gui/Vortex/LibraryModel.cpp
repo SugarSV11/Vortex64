@@ -1,5 +1,6 @@
 #include "LibraryModel.h"
 #include "../RomBrowser.h"
+#include "Covers.h"
 #include "Icons.h"
 #include "Store.h"
 #include "Strings.h"
@@ -125,10 +126,13 @@ void LibraryModel::Reload()
                 E.Format += QStringLiteral(" (7z)");
             }
             E.IsDisk = Info.Media == 'D' || Info.Media == 'E' || Suffix == QLatin1String("ndd") || Suffix == QLatin1String("d64");
+            E.Display = DisplayName(E);
+            E.Search = E.Display + QLatin1Char('\n') + E.GoodName + QLatin1Char('\n') + E.InternalName + QLatin1Char('\n') + E.FileName;
             m_ByPath.insert(E.Path, m_Entries.size());
             m_Entries.push_back(E);
         }
     }
+    Covers::Instance().Clear(); // a rescan also picks up covers added or changed since the last one
     endResetModel();
 }
 
@@ -172,6 +176,14 @@ int LibraryModel::ColumnForKey(const QString & Key)
     if (Key == QLatin1String("size"))
     {
         return ColSize;
+    }
+    if (Key == QLatin1String("format"))
+    {
+        return ColFormat;
+    }
+    if (Key == QLatin1String("favorite"))
+    {
+        return ColFavorite;
     }
     if (Key == QLatin1String("recent"))
     {
@@ -242,7 +254,7 @@ QVariant LibraryModel::data(const QModelIndex & Index, int Role) const
     {
         switch (Index.column())
         {
-        case ColName: return DisplayName(E);
+        case ColName: return E.Display;
         case ColRegion: return RegionName(E.Country);
         case ColSize: return SizeText(E.Size);
         case ColFormat: return E.Format;
@@ -253,7 +265,7 @@ QVariant LibraryModel::data(const QModelIndex & Index, int Role) const
     }
     switch (Role)
     {
-    case NameRole: return DisplayName(E);
+    case NameRole: return E.Display;
     case PathRole: return E.Path;
     case RegionRole: return RegionName(E.Country);
     case RegionLongRole: return RegionLong(E.Country);
@@ -265,7 +277,7 @@ QVariant LibraryModel::data(const QModelIndex & Index, int Role) const
     case IsDiskRole: return E.IsDisk;
     case CountryRole: return (int)E.Country;
     case EntryIndexRole: return Index.row();
-    case SearchRole: return DisplayName(E) + QLatin1Char('\n') + E.GoodName + QLatin1Char('\n') + E.InternalName + QLatin1Char('\n') + E.FileName;
+    case SearchRole: return E.Search;
     default: return QVariant();
     }
 }
@@ -285,7 +297,7 @@ LibraryProxy::LibraryProxy(Scope S, QObject * Parent) :
 
 void LibraryProxy::SetText(const QString & Text)
 {
-    m_Words = Text.toLower().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    m_Words = Text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     invalidateFilter();
 }
 
@@ -327,10 +339,10 @@ bool LibraryProxy::filterAcceptsRow(int Row, const QModelIndex & Parent) const
     }
     if (!m_Words.isEmpty())
     {
-        const QString Haystack = Index.data(LibraryModel::SearchRole).toString().toLower();
+        const QString Haystack = Index.data(LibraryModel::SearchRole).toString();
         for (const QString & Word : m_Words)
         {
-            if (!Haystack.contains(Word))
+            if (!Haystack.contains(Word, Qt::CaseInsensitive))
             {
                 return false;
             }
@@ -348,6 +360,11 @@ bool LibraryProxy::lessThan(const QModelIndex & L, const QModelIndex & R) const
     case LibraryModel::ColRegion:
     {
         const QString A = L.data(LibraryModel::RegionRole).toString(), B = R.data(LibraryModel::RegionRole).toString();
+        return A != B ? A < B : ByName();
+    }
+    case LibraryModel::ColFormat:
+    {
+        const QString A = L.data(LibraryModel::FormatRole).toString(), B = R.data(LibraryModel::FormatRole).toString();
         return A != B ? A < B : ByName();
     }
     case LibraryModel::ColSize:

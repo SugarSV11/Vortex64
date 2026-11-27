@@ -107,8 +107,9 @@ QWidget[vx="footer"] { background: @Sidebar; border-top: 1px solid @Border; }
 /* sidebar navigation */
 QPushButton[vx="nav"] { background: transparent; border: 0; border-radius: @SmallRadiuspx; text-align: left; padding: 0 12px; min-height: @ControlHeightpx; color: @TextPrimary; }
 QPushButton[vx="nav"]:hover { background: @Hover; }
-QPushButton[vx="nav"]:checked { background: @Selected; }
-QPushButton[vx="nav"]:focus { border: 1px solid @Accent; }
+QPushButton[vx="nav"]:checked { background: @Selected; border-left: 3px solid @Accent; padding-left: 9px; font-weight: 600; }
+QPushButton[vx="nav"]:focus:!checked { border: 1px solid @Accent; }
+QLabel[vx="count"] { color: @TextSecondary; background: @SurfaceElevated; border: 1px solid @Border; border-radius: 8px; padding: 1px 9px; font-size: 11px; font-weight: 600; }
 QTabWidget#VxInputTabs::pane { border: 0; background: transparent; }
 QFrame[vx="card"] { background: @Surface; border: 1px solid @Border; border-radius: @CornerRadiuspx; }
 QLabel[vx="cardtitle"] { color: @TextSecondary; font-size: 11px; font-weight: 700; letter-spacing: 1px; background: transparent; border: 0; }
@@ -143,6 +144,7 @@ QPushButton:default { background: @Selected; border: 1px solid #4d586b; }
 QPushButton:default:hover { background: #46505f; }
 QPushButton[vx="primary"] { background: #4a6089; border: 1px solid #6a82b0; color: #ffffff; font-weight: 700; font-size: 14px; padding: 0 24px; min-height: 40px; border-radius: @CornerRadiuspx; }
 QPushButton[vx="primary"]:hover { background: #566e9c; }
+QPushButton#VxDiskExplore, QPushButton#VxDiskSettings { min-height: 40px; border-radius: @CornerRadiuspx; }
 QPushButton[vx="primary"]:pressed { background: #3d5078; }
 QPushButton[vx="primary"]:disabled { background: @SurfaceElevated; border-color: @Border; color: @TextDisabled; }
 QPushButton:pressed { padding-top: 1px; }
@@ -162,7 +164,8 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QComboBox { back
 QTextEdit, QPlainTextEdit { padding: 6px 8px; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 1px solid @Accent; }
 QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled { color: @TextDisabled; }
-QLineEdit[vx="search"] { background: @Surface; border-radius: @CornerRadiuspx; padding-left: 4px; min-height: 36px; }
+QLineEdit[vx="search"] { background: @Surface; border-radius: 18px; padding-left: 6px; min-height: 36px; }
+QLineEdit[vx="search"]:hover { background: @SurfaceElevated; }
 QComboBox { padding-right: 24px; }
 QComboBox::drop-down { border: 0; width: 22px; }
 QComboBox QAbstractItemView { background: @SurfaceElevated; border: 1px solid @Border; selection-background-color: @Selected; outline: 0; padding: 2px; }
@@ -192,7 +195,8 @@ QListWidget[vx="nav"]::item { padding: 0 10px; border-radius: @SmallRadiuspx; ma
 QListWidget[vx="nav"]::item:selected { background: @Selected; }
 QListWidget[vx="nav"]::item:hover:!selected { background: @Hover; }
 QHeaderView { background: transparent; border: 0; }
-QHeaderView::section { background: @Surface; color: @TextSecondary; border: 0; border-bottom: 1px solid @Border; border-right: 1px solid @Border; padding: 5px 8px; font-weight: 500; }
+QHeaderView::section { background: @Surface; color: @TextSecondary; border: 0; border-bottom: 1px solid @Border; padding: 7px 8px; font-weight: 600; }
+QHeaderView::section:hover { color: @TextPrimary; background: @SurfaceElevated; }
 QTableCornerButton::section { background: @Surface; border: 0; }
 
 /* tabs */
@@ -218,9 +222,9 @@ QStatusBar::item { border: 0; }
 QStatusBar QLabel { color: @TextSecondary; }
 
 /* scrollbars */
-QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; }
-QScrollBar:horizontal { background: transparent; height: 12px; margin: 2px; }
-QScrollBar::handle { background: #3b4048; border-radius: 5px; min-height: 28px; min-width: 28px; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
+QScrollBar::handle { background: #3b4048; border-radius: 3px; min-height: 28px; min-width: 28px; }
 QScrollBar::handle:hover { background: #4a505a; }
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: transparent; border: 0; width: 0; height: 0; }
 QAbstractScrollArea { background: transparent; }

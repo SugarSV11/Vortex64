@@ -156,6 +156,7 @@ protected:
 private:
     void BuildContextMenu(const QString & Path, const QPoint & GlobalPos, bool InRecents);
     void UpdateHeader();
+    void UpdateCount();
     void UpdateEmptyTexts();
     void SetFilter(const QString & Text);
     void ApplyViewMode(const QString & Mode);
@@ -166,6 +167,8 @@ private:
     QToolButton * m_Grid, * m_List, * m_Compact;
     QWidget * m_ViewButtons;
     QLabel * m_ScanLabel;
+    QLabel * m_Title = nullptr;
+    QLabel * m_Count = nullptr;
     QStackedWidget * m_Pages;
     BrowsePage * m_Library, * m_Recent, * m_Favorites;
     DisksPage * m_Disks;

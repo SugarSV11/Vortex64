@@ -94,9 +94,17 @@ void Store::Load()
     {
         return;
     }
-    const QJsonDocument Doc = QJsonDocument::fromJson(File.readAll());
+    const QByteArray Data = File.readAll();
+    const QJsonDocument Doc = QJsonDocument::fromJson(Data);
     if (!Doc.isObject())
     {
+        // the next save writes over this file: keep a copy so that favourites and history can be recovered
+        QSaveFile Backup(m_Path + QStringLiteral(".corrupt"));
+        if (!Data.isEmpty() && Backup.open(QIODevice::WriteOnly))
+        {
+            Backup.write(Data);
+            Backup.commit();
+        }
         return;
     }
     m_Json = Doc.object();
@@ -230,11 +238,11 @@ void Store::SessionStart(const QString & Rom)
 {
     SessionEnd();
     m_SessionRom = Rom;
-    m_SessionStarted = QDateTime::currentDateTime();
+    m_SessionClock.start();
     m_SessionAccumulated = 0;
     m_SessionPausedNow = false;
     PlayRecord & Record = m_Plays[Rom];
-    Record.LastPlayed = m_SessionStarted;
+    Record.LastPlayed = QDateTime::currentDateTime();
     Record.Launches++;
     Touch();
     Q_EMIT HistoryChanged();
@@ -249,9 +257,9 @@ qint64 Store::SessionSeconds() const
     qint64 Total = m_SessionAccumulated;
     if (!m_SessionPausedNow)
     {
-        Total += m_SessionStarted.secsTo(QDateTime::currentDateTime());
+        Total += m_SessionClock.elapsed();
     }
-    return Total;
+    return Total / 1000;
 }
 
 void Store::SessionPaused(bool Paused)
@@ -260,14 +268,13 @@ void Store::SessionPaused(bool Paused)
     {
         return;
     }
-    const QDateTime Now = QDateTime::currentDateTime();
     if (Paused)
     {
-        m_SessionAccumulated += m_SessionStarted.secsTo(Now);
+        m_SessionAccumulated += m_SessionClock.elapsed();
     }
     else
     {
-        m_SessionStarted = Now;
+        m_SessionClock.restart();
     }
     m_SessionPausedNow = Paused;
 }

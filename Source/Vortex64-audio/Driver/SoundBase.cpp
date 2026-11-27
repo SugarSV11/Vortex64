@@ -126,7 +126,8 @@ void SoundDriverBase::LoadAiBuffer(uint8_t *start, uint32_t length)
 
     if (bytesToMove > m_MaxBufferSize)
     {
-        memset(ptrStart, 0, 100);
+        // the whole buffer: SDL does not clear it, what is not written is heard as noise
+        memset(ptrStart, 0, start != nullptr ? bytesToMove : sizeof(nullBuff));
         return;
     }
     bool DMAEnabled = (*g_AudioInfo.AI_CONTROL_REG & AI_CONTROL_DMA_ON) == AI_CONTROL_DMA_ON;

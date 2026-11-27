@@ -6,7 +6,6 @@
 #include "Theme.h"
 
 #include <QAbstractItemView>
-#include <cstdio>
 #include <QAbstractProxyModel>
 #include <QApplication>
 #include <QHeaderView>
@@ -19,7 +18,6 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QStackedLayout>
-#include <QTimer>
 #include <QVBoxLayout>
 
 namespace Vortex
@@ -76,12 +74,16 @@ void CardDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, cons
     const bool Selected = Option.state & QStyle::State_Selected;
     const bool Hover = Option.state & QStyle::State_MouseOver;
     const bool Favorite = Index.data(LibraryModel::FavoriteRole).toBool();
+    // every game sits on its own card; the accent marks the one under the pointer and the selected one
+    QColor Edge = K.Border;
     if (Selected || Hover)
     {
-        P->setPen(Selected ? QPen(QColor(K.Accent.red(), K.Accent.green(), K.Accent.blue(), 120), 1) : Qt::NoPen);
-        P->setBrush(Selected ? K.Selected : K.SurfaceElevated);
-        P->drawRoundedRect(QRectF(Card).adjusted(0.5, 0.5, -0.5, -0.5), K.CornerRadius, K.CornerRadius);
+        Edge = K.Accent;
+        Edge.setAlpha(Selected ? 200 : 100);
     }
+    P->setPen(QPen(Edge, 1));
+    P->setBrush(Selected ? K.Selected : (Hover ? K.SurfaceElevated : K.Surface));
+    P->drawRoundedRect(QRectF(Card).adjusted(0.5, 0.5, -0.5, -0.5), K.CornerRadius, K.CornerRadius);
     if (Option.state & QStyle::State_HasFocus && Selected)
     {
         P->setPen(QPen(K.Accent, 1.5));
@@ -148,9 +150,12 @@ void CardDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, cons
     PaintFlag(*P, Flag, Country);
     P->setFont(PixelFont(Option.font, 11));
     P->setPen(K.TextSecondary);
-    P->drawText(QRect(Bottom.left() + 21, Bottom.top(), Bottom.width() - 21, Bottom.height()), Qt::AlignVCenter | Qt::AlignLeft,
-                QStringLiteral("(%1)").arg(Index.data(LibraryModel::RegionRole).toString()));
-    PaintStar(P, StarRect(Card), Favorite, Hover);
+    P->drawText(QRect(Bottom.left() + 21, Bottom.top(), Bottom.width() - 21, Bottom.height()), Qt::AlignVCenter | Qt::AlignLeft, Index.data(LibraryModel::RegionRole).toString());
+    // the empty star only where it can be used, so that the favourites stand out
+    if (Favorite || Hover || Selected)
+    {
+        PaintStar(P, StarRect(Card), Favorite, Hover);
+    }
     P->restore();
 }
 
@@ -179,7 +184,7 @@ RowDelegate::RowDelegate(QObject * Parent, bool Compact) :
 
 QSize RowDelegate::sizeHint(const QStyleOptionViewItem & Option, const QModelIndex &) const
 {
-    return QSize(Option.rect.width(), m_Compact ? 28 : 38);
+    return QSize(Option.rect.width(), m_Compact ? 28 : 42);
 }
 
 void RowDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, const QModelIndex & Index) const
@@ -203,6 +208,10 @@ void RowDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, const
         P->drawLine(Option.rect.bottomLeft(), Option.rect.bottomRight());
     }
     const QRect R = Option.rect;
+    if (Selected && Index.column() == LibraryModel::ColName)
+    {
+        P->fillRect(QRect(R.left(), R.top(), 3, R.height()), K.Accent);
+    }
     switch (Index.column())
     {
     case LibraryModel::ColName:
@@ -218,7 +227,9 @@ void RowDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, const
             const QSizeF Logical = QSizeF(Pix.size()) / Pix.devicePixelRatio();
             P->drawPixmap(QPointF(ThumbRect.center().x() - Logical.width() / 2.0 + 0.5, ThumbRect.center().y() - Logical.height() / 2.0 + 0.5), Pix);
         }
-        P->setFont(PixelFont(Option.font, 13, !m_Compact));
+        QFont NameFont = PixelFont(Option.font, 13);
+        NameFont.setWeight(m_Compact ? QFont::Normal : QFont::DemiBold);
+        P->setFont(NameFont);
         P->setPen(K.TextPrimary);
         const QRect TextRect(ThumbRect.right() + 12, R.top(), R.right() - ThumbRect.right() - 16, R.height());
         P->drawText(TextRect, Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(P->font()).elidedText(Index.data(LibraryModel::NameRole).toString(), Qt::ElideRight, TextRect.width()));
@@ -230,7 +241,7 @@ void RowDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, const
         PaintFlag(*P, QRectF(R.left() + 8, R.center().y() - 5.5, 16, 11), Country);
         P->setFont(PixelFont(Option.font, 12));
         P->setPen(K.TextSecondary);
-        P->drawText(QRect(R.left() + 30, R.top(), R.width() - 30, R.height()), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("(%1)").arg(Index.data(LibraryModel::RegionRole).toString()));
+        P->drawText(QRect(R.left() + 30, R.top(), R.width() - 30, R.height()), Qt::AlignVCenter | Qt::AlignLeft, Index.data(LibraryModel::RegionRole).toString());
         break;
     }
     case LibraryModel::ColFavorite:
@@ -288,10 +299,6 @@ void GameGrid::UpdateGrid()
 {
     // (room for the scroll bar is kept so that the cards do not jump when it appears)
     const int Available = width() - 2 * frameWidth() - verticalScrollBar()->sizeHint().width() - 6;
-    if (qEnvironmentVariableIsSet("VORTEX_DEBUG_GRID"))
-    {
-        fprintf(stderr, "grid: width=%d viewport=%d available=%d\n", width(), viewport()->width(), Available);
-    }
     if (Available <= 0)
     {
         return;
@@ -300,12 +307,6 @@ void GameGrid::UpdateGrid()
     const int Columns = qMax(1, Available / MinWidth);
     const int Width = Available / Columns;
     setGridSize(QSize(Width, CardDelegate::CardHeightFor(Width)));
-    if (qEnvironmentVariableIsSet("VORTEX_DEBUG_GRID"))
-    {
-        QTimer::singleShot(600, this, [this, Width]() {
-            fprintf(stderr, "grid: cell=%d viewport=%d item5=(%d,%d) item6x=%d\n", Width, viewport()->width(), visualRect(model()->index(4, 0)).x(), visualRect(model()->index(4, 0)).y(), visualRect(model()->index(5, 0)).x());
-        });
-    }
 }
 
 void GameGrid::resizeEvent(QResizeEvent * Event)
@@ -390,6 +391,9 @@ GameBrowser::GameBrowser(LibraryProxy * Proxy, QWidget * Parent) :
     m_EmptySubtitle->setAlignment(Qt::AlignCenter);
     m_EmptySubtitle->setWordWrap(true);
     m_EmptyButton = new QPushButton(m_Empty);
+    m_EmptyButton->setProperty("vx", "primary");
+    m_EmptyButton->setCursor(Qt::PointingHandCursor);
+    EmptyLayout->setSpacing(10);
     EmptyLayout->addWidget(Logo);
     EmptyLayout->addWidget(m_EmptyTitle);
     EmptyLayout->addWidget(m_EmptySubtitle);
