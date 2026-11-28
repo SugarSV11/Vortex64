@@ -39,6 +39,7 @@ typedef struct
     int32_t GameMilliHz;    // frame rate of the game in thousandths of Hz (60000, 50000...), 0 when it is not known
     int32_t Unthrottled;    // not 0: the emulation runs faster than the game (or without limit)
     int32_t MaxMilliFps;    // maximum presentation rate in thousandths of FPS, 0: automatic (no limit of its own)
+    int32_t RenderHeight;   // in full screen, the height the game is drawn at (then scaled to the screen); 0: the size of the window
 } PJ64_PRESENT_HINT;
 
 typedef struct
@@ -150,6 +151,12 @@ public:
     {
         std::lock_guard<std::mutex> Lock(m_Lock);
         return m_Hinted;
+    }
+    // the height the frontend wants the game drawn at now (it sends 0 out of full screen)
+    int32_t RenderHeight() const
+    {
+        std::lock_guard<std::mutex> Lock(m_Lock);
+        return m_Hinted ? m_Hint.RenderHeight : 0;
     }
     // The plan for the moment. Without a hint the plugin follows its own setting (LegacyOn): the old checkbox.
     Plan Resolve(bool LegacyOn, bool AdaptiveOk) const

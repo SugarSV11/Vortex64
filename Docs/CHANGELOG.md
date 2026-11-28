@@ -5,6 +5,14 @@ Minor note: Before version 4.0, the changelog didn't exist, and the changelog th
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - Vortex64
+### Added
+- Ajustes → Gráficos → Resolución en pantalla completa: el juego se dibuja a la resolución elegida (480p a 4320p/8K) y se escala a toda la pantalla, sin cambiar el modo del monitor (GLideN64).
+- Supermuestreo en GLideN64: un fotograma dibujado por encima del tamaño de la pantalla se reduce promediando todos sus píxeles (bordes suaves y más detalle).
+
+### Fixes
+- Majora's Mask (y otros juegos que reescriben su código) se detenía con "Break point found at Recompiler.cpp 383": la tabla de saltos del recompilador se limpiaba en la zona equivocada con punteros de 64 bits.
+
 ## [1.1.0] - Vortex64
 ### Added
 - Biblioteca rediseñada como lanzador: barra lateral de iconos con indicador deslizante, destacado del juego seleccionado y botón Iniciar con resplandor.

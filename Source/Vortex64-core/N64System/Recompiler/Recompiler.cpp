@@ -581,7 +581,9 @@ void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REAS
                 ClearLen = g_GameSettings.rdramSize - Address;
             }
             WriteTrace(TraceRecompiler, TraceInfo, "Resetting jump table, Addr: %X  len: %d", Address, ClearLen);
-            memset((uint8_t *)JumpTable() + Address, 0, ClearLen);
+            // one pointer per instruction (4 bytes of RDRAM): the entries of the range, not its bytes (with 8 byte
+            // pointers that cleared the wrong half and left stale code that the game had rewritten, e.g. Majora's Mask)
+            memset(JumpTable() + (Address >> 2), 0, (ClearLen >> 2) * sizeof(PCCompiledFunc));
         }
         else
         {

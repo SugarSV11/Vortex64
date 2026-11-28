@@ -193,7 +193,8 @@ enum SettingID
     UserInterface_DisplayFrameRate,
     UserInterface_FrameDisplayType,
     UserInterface_VSyncMode, // PJ64_VSYNC_AUTO / ON / OFF (Vortex64-plugin-spec/PresentControl.h)
-    UserInterface_MaxFps,    // maximum presentation rate in FPS: 0 automatic, else 10..1000 (limits the presentation, not the speed of the game)
+    UserInterface_MaxFps,
+    UserInterface_FullScreenRenderHeight, // height the game is drawn at in full screen, scaled to the screen: 0 the screen's own    // maximum presentation rate in FPS: 0 automatic, else 10..1000 (limits the presentation, not the speed of the game)
 
     // Directory info
     Directory_Plugin,

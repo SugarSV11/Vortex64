@@ -101,10 +101,13 @@ public:
 };
 }
 
+void VortexOwnResolutionFactor();
+
 void Config_DoConfig(void* parent)
 {
 	if (ConfigOpen)
 		return;
+	VortexOwnResolutionFactor();
 
 	wchar_t strIniFolderPath[PLUGIN_PATH_SIZE];
 	wchar_t strSharedIniFolderPath[PLUGIN_PATH_SIZE];

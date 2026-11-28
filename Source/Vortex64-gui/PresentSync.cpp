@@ -152,6 +152,9 @@ PJ64_PRESENT_HINT PresentSync::Hint() const
     Hint.GameMilliHz = (int32_t)(GameHz * 1000);
     Hint.Unthrottled = (g_BaseSystem != nullptr && g_BaseSystem->RunsUnthrottled()) ? 1 : 0;
     Hint.MaxMilliFps = MaxFps() * 1000;
+    // the resolution of the user is for the full screen: in a window the game is drawn at the size of the window
+    const uint32_t Height = g_Settings != nullptr ? g_Settings->LoadDword(UserInterface_FullScreenRenderHeight) : 0;
+    Hint.RenderHeight = m_Window != nullptr && m_Window->isFullScreen() && Height >= 240 && Height <= 4320 ? (int32_t)Height : 0;
     return Hint;
 }
 
@@ -210,7 +213,7 @@ void PresentSync::Refresh()
         return;
     }
     const PJ64_PRESENT_HINT Hint = this->Hint();
-    if (m_Sent.Mode != -1 && Hint.Mode == m_Sent.Mode && Hint.RefreshMilliHz == m_Sent.RefreshMilliHz && Hint.GameMilliHz == m_Sent.GameMilliHz && Hint.Unthrottled == m_Sent.Unthrottled && Hint.MaxMilliFps == m_Sent.MaxMilliFps)
+    if (m_Sent.Mode != -1 && Hint.Mode == m_Sent.Mode && Hint.RefreshMilliHz == m_Sent.RefreshMilliHz && Hint.GameMilliHz == m_Sent.GameMilliHz && Hint.Unthrottled == m_Sent.Unthrottled && Hint.MaxMilliFps == m_Sent.MaxMilliFps && Hint.RenderHeight == m_Sent.RenderHeight)
     {
         return;
     }
@@ -226,6 +229,7 @@ void PresentSync::Refresh()
         g_Plugins->GetPresentStatus(Ignored, &Name);
         fprintf(stderr, "[present] hint %s %s: mode %s, monitor %.3f Hz, game %.3f Hz, %s, maximum FPS %s\n", Delivered ? "sent to" : "kept for the next video plugin, now", Name.empty() ? "none" : Name.c_str(), ModeName(Hint.Mode),
             Hint.RefreshMilliHz / 1000.0, Hint.GameMilliHz / 1000.0, Hint.Unthrottled != 0 ? "fast forward / unthrottled (the limit is not applied)" : "throttled", Hint.MaxMilliFps == 0 ? "auto" : QByteArray::number(Hint.MaxMilliFps / 1000).constData());
+        fprintf(stderr, "[present] full screen render height: %d\n", Hint.RenderHeight);
     }
 }
 

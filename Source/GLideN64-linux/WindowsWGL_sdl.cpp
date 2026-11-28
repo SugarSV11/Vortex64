@@ -216,6 +216,12 @@ bool WindowsWGL::drawableSize(int & _width, int & _height)
 	return _width > 0 && _height > 0;
 }
 
+// the height the frontend wants the game drawn at in full screen (0: the size of the window), see DisplayWindow_linux.cpp
+int VortexRenderHeight()
+{
+	return s_present.RenderHeight();
+}
+
 extern "C" __attribute__((visibility("default"))) void PJ64SetPresentHint(const PJ64_PRESENT_HINT * hint)
 {
 	if (hint != nullptr)

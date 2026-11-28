@@ -20,12 +20,54 @@
 #include <QPointer>
 #include <QThread>
 #include <QWidget>
+#include <algorithm>
 
 using namespace opengl;
+
+int VortexRenderHeight();
 
 namespace {
 // the render widget behind the window of the emulator, found where the GUI creates it
 QPointer<QWidget> g_renderWidget;
+
+// The resolution of the full screen (Vortex64: Settings > Graphics): GLideN64 draws the game in its frame buffers at a factor of the
+// N64's resolution (240 lines) and scales them to the screen. While the frontend asks for a height the factor is that one; the user's
+// own factor (the one of this dialog) comes back when it stops asking. Only with the emulation of the frame buffer (without it the game
+// is drawn straight to the screen).
+bool g_overriding = false;
+u32 g_ownFactor = 0;
+
+u32 wantedFactor()
+{
+	const int height = VortexRenderHeight();
+	if (height <= 0 || config.frameBufferEmulation.enable == 0)
+		return g_overriding ? g_ownFactor : config.frameBufferEmulation.nativeResFactor;
+	const u32 asked = std::max<u32>(1u, static_cast<u32>((height + 120) / 240));
+	// the user's own internal resolution of this plugin, when it is a fixed one, is never lowered (the choice of Vortex64 can only
+	// raise it); "same as the output" (0) takes the choice as it is
+	const u32 own = g_overriding ? g_ownFactor : config.frameBufferEmulation.nativeResFactor;
+	return own > 1 ? std::max(asked, own) : asked;
+}
+
+void applyFactor()
+{
+	const bool asked = VortexRenderHeight() > 0 && config.frameBufferEmulation.enable != 0;
+	if (asked && !g_overriding) {
+		g_ownFactor = config.frameBufferEmulation.nativeResFactor;
+		g_overriding = true;
+	}
+	config.frameBufferEmulation.nativeResFactor = wantedFactor();
+	if (!asked)
+		g_overriding = false;
+}
+}
+
+// the settings dialog shows and saves the user's own factor, never the one of the full screen
+void VortexOwnResolutionFactor()
+{
+	if (g_overriding)
+		config.frameBufferEmulation.nativeResFactor = g_ownFactor;
+	g_overriding = false;
 }
 
 void setRenderWindow(void * _native)
@@ -133,6 +175,13 @@ void DisplayWindowLinux::_swapBuffers()
 		m_resizeHeight = height;
 		m_bResizeWindow = true;
 	}
+	// the frontend asks for another resolution (the window went to full screen or back, or the setting changed): the frame buffers are
+	// made again at the new factor
+	if (wantedFactor() != config.frameBufferEmulation.nativeResFactor && !m_bResizeWindow) {
+		m_resizeWidth = m_screenWidth;
+		m_resizeHeight = m_screenHeight;
+		m_bResizeWindow = true;
+	}
 }
 
 void DisplayWindowLinux::_saveScreenshot()
@@ -202,6 +251,7 @@ bool DisplayWindowLinux::_resizeWindow()
 	m_screenHeight = height;
 	m_heightOffset = 0;
 	m_resizeWidth = m_resizeHeight = 0;
+	applyFactor();
 	_setBufferSize();
 	return true;
 }

@@ -122,6 +122,28 @@ VSyncPage::VSyncPage(QWidget * Parent) :
     Grid->addWidget(FpsText, 1, 0);
     Grid->addWidget(m_MaxFps, 1, 1);
     Grid->addWidget(m_MaxFpsCustom, 1, 2);
+    // "Full screen resolution": the game is drawn at that height and scaled to the whole screen; the monitor keeps its own mode
+    QLabel * ResText = new QLabel(Tr("Resolución en pantalla completa", "Full screen resolution"), this);
+    m_RenderRes = new QComboBox(this);
+    m_RenderRes->setObjectName("VxFullScreenRes");
+    m_RenderRes->setMinimumWidth(260);
+    m_RenderRes->addItem(Tr("La de la pantalla (recomendado)", "The screen's (recommended)"), 0);
+    m_RenderRes->addItem(QStringLiteral("480p"), 480);
+    m_RenderRes->addItem(QStringLiteral("720p (HD)"), 720);
+    m_RenderRes->addItem(QStringLiteral("960p"), 960);
+    m_RenderRes->addItem(QStringLiteral("1080p (Full HD)"), 1080);
+    m_RenderRes->addItem(QStringLiteral("1440p (2K)"), 1440);
+    m_RenderRes->addItem(QStringLiteral("2160p (4K)"), 2160);
+    m_RenderRes->addItem(QStringLiteral("2880p (5K)"), 2880);
+    m_RenderRes->addItem(QStringLiteral("4320p (8K)"), 4320);
+    m_RenderRes->setToolTip(Tr("En pantalla completa el juego se dibuja a esta resolución y se escala a toda la pantalla, sin cambiar el modo del monitor.\nMás alta que tu pantalla: supermuestreo, bordes suaves y más detalle (pide más a la gráfica). Más baja: más rendimiento.\nFunciona con GLideN64 (con la emulación del frame buffer, activada por defecto). Si en GLideN64 tienes una resolución interna fija más alta, se respeta.",
+        "In full screen the game is drawn at this resolution and scaled to the whole screen, without changing the mode of the monitor.\nAbove your screen: supersampling, smooth edges and more detail (asks more of the GPU). Lower: faster.\nWorks with GLideN64 (with frame buffer emulation, on by default). A higher fixed internal resolution set in GLideN64 is kept."));
+    Grid->addWidget(ResText, 2, 0);
+    Grid->addWidget(m_RenderRes, 2, 1);
+    connect(m_RenderRes, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+        m_RenderResChanged = true;
+        Q_EMIT PageChanged();
+    });
     Grid->setColumnStretch(3, 1);
     Layout->addLayout(Grid);
     connect(m_MaxFps, QOverload<int>::of(&QComboBox::activated), this, [this]() {
@@ -178,6 +200,9 @@ void VSyncPage::UpdatePageSettings()
     }
     m_MaxFps->setCurrentIndex(Index);
     m_MaxFpsChanged = false;
+    const int Res = m_RenderRes->findData((int)g_Settings->LoadDword(UserInterface_FullScreenRenderHeight));
+    m_RenderRes->setCurrentIndex(Res >= 0 ? Res : 0);
+    m_RenderResChanged = false;
     ShowMaxFpsEditor();
 }
 
@@ -188,6 +213,11 @@ void VSyncPage::ApplySettings(bool UpdateScreen)
     {
         g_Settings->SaveDword(UserInterface_MaxFps, (uint32_t)ChosenMaxFps());
         m_MaxFpsChanged = false;
+    }
+    if (m_RenderResChanged)
+    {
+        g_Settings->SaveDword(UserInterface_FullScreenRenderHeight, (uint32_t)m_RenderRes->currentData().toInt());
+        m_RenderResChanged = false;
     }
     QtSettingsPage::ApplySettings(UpdateScreen);
     if (PresentSync::Instance() != nullptr)

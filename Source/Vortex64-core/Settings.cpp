@@ -252,6 +252,7 @@ void CSettings::AddHowToHandleSetting(const char * BaseDirectory)
     AddHandler(UserInterface_DisplayFrameRate, new CSettingTypeApplication("Settings", "Display Frame Rate", (uint32_t) false));
     AddHandler(UserInterface_VSyncMode, new CSettingTypeApplication("Settings", "Vertical Sync Mode", (uint32_t)0));
     AddHandler(UserInterface_MaxFps, new CSettingTypeApplication("Settings", "Maximum FPS", (uint32_t)0));
+    AddHandler(UserInterface_FullScreenRenderHeight, new CSettingTypeApplication("Settings", "Full Screen Render Height", (uint32_t)0));
     AddHandler(UserInterface_FrameDisplayType, new CSettingTypeApplication("Settings", "Frame Rate Display Type", (uint32_t)FR_VIs));
     AddHandler(Directory_Plugin, new CSettingTypeSelectedDirectory("Dir:Plugin", Directory_PluginInitial, Directory_PluginSelected, Directory_PluginUseSelected, Directory_Plugin));
     // Linux: the plugin shared objects are installed next to the executable.

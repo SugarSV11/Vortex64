@@ -69,6 +69,11 @@ public:
     {
         return m_Display;
     }
+    // "Full screen resolution": the height the game is drawn at in full screen (0: the screen's)
+    QComboBox * RenderResCombo() const
+    {
+        return m_RenderRes;
+    }
     void ShowDisplay();
 
 protected:
@@ -80,6 +85,8 @@ private:
     QComboBox * m_MaxFps;
     QSpinBox * m_MaxFpsCustom;
     bool m_MaxFpsChanged = false;
+    QComboBox * m_RenderRes;
+    bool m_RenderResChanged = false;
     QLabel * m_Display;
     class QTimer * m_Timer;
 };
