@@ -5,6 +5,20 @@ Minor note: Before version 4.0, the changelog didn't exist, and the changelog th
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - Vortex64
+### Added
+- Biblioteca rediseñada como lanzador: barra lateral de iconos con indicador deslizante, destacado del juego seleccionado y botón Iniciar con resplandor.
+- Animaciones: portadas que se elevan con brillo, anillo de selección, fundidos entre páginas, vistas y ajustes, buscador que se expande y menús con aparición suave.
+- Portadas desde imágenes locales (`.png`, `.jpg`, `.webp`) junto a la ROM o en `~/.config/vortex64/covers/`.
+
+### Changed
+- Recompilador x64: las operaciones enteras, las comparaciones y las cargas/guardados se compilan también en los juegos de 64 bits (Ocarina of Time usa un 25 % menos de CPU).
+
+### Fixes
+- Sin dispositivo de audio el juego corría sin límite de velocidad.
+- El botón "Configurar…" de Ajustes → Gráficos quedaba desactivado con GLideN64.
+- Biblioteca: copia de seguridad del archivo de favoritos e historial si está dañado, y caché de portadas limitada.
+
 ## [1.0.0] - Vortex64
 ### Added
 - Vortex64: emulador de Nintendo 64 nativo para Linux (sin Wine ni Proton), con interfaz Qt6 y video/audio/entrada SDL2.
