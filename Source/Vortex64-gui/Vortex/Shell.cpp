@@ -2,6 +2,7 @@
 #include "../RomBrowser.h"
 #include "Covers.h"
 #include "Icons.h"
+#include "Motion.h"
 #include "Store.h"
 #include "Strings.h"
 #include "Theme.h"
@@ -23,6 +24,8 @@
 #include <QListView>
 #include <QMenu>
 #include <QPainter>
+#include <QPropertyAnimation>
+#include <QStyleOption>
 #include <QPushButton>
 #include <QShortcut>
 #include <QStackedWidget>
@@ -77,12 +80,15 @@ BrowsePage::BrowsePage(const QString & Id, LibraryModel * Model, LibraryProxy::S
     QVBoxLayout * Layout = new QVBoxLayout(this);
     Layout->setContentsMargins(0, 0, 0, 0);
     Layout->setSpacing(0);
+    QVBoxLayout * Top = new QVBoxLayout;
+    Top->setContentsMargins(22, 4, 22, 12);
+    Top->addWidget(m_Detail);
+    Layout->addLayout(Top);
     QWidget * Body = new QWidget(this);
     QVBoxLayout * BodyLayout = new QVBoxLayout(Body);
-    BodyLayout->setContentsMargins(14, 0, 8, 8);
+    BodyLayout->setContentsMargins(16, 0, 10, 8);
     BodyLayout->addWidget(m_Browser);
     Layout->addWidget(Body, 1);
-    Layout->addWidget(m_Detail);
 
     connect(m_Browser, &GameBrowser::Selected, this, [this](const QString & Path) {
         m_Detail->SetRom(Path);
@@ -92,6 +98,13 @@ BrowsePage::BrowsePage(const QString & Id, LibraryModel * Model, LibraryProxy::S
         }
     });
     connect(m_Browser, &GameBrowser::Activated, this, &BrowsePage::StartRequested);
+    // the banner is for a game: an empty page shows only its message
+    auto Banner = [this]() { m_Detail->setVisible(m_Proxy->rowCount() > 0); };
+    connect(m_Proxy, &QAbstractItemModel::rowsInserted, this, Banner);
+    connect(m_Proxy, &QAbstractItemModel::rowsRemoved, this, Banner);
+    connect(m_Proxy, &QAbstractItemModel::modelReset, this, Banner);
+    connect(m_Proxy, &QAbstractItemModel::layoutChanged, this, Banner);
+    Banner();
     connect(m_Detail, &DetailPanel::StartRequested, this, &BrowsePage::StartRequested);
     connect(m_Browser, &GameBrowser::ContextMenuRequested, this, &BrowsePage::ContextMenuRequested);
     connect(m_Browser, &GameBrowser::ActionRequested, this, &BrowsePage::AddDirectoryRequested);
@@ -180,7 +193,7 @@ DisksPage::DisksPage(LibraryModel * Model, QWidget * Parent) :
     m_Browser->ListView()->header()->resizeSection(LibraryModel::ColRegion, 80);
 
     QHBoxLayout * Root = new QHBoxLayout(this);
-    Root->setContentsMargins(14, 0, 14, 14);
+    Root->setContentsMargins(22, 4, 22, 20);
     Root->setSpacing(14);
 
     QWidget * Left = new QWidget(this);
@@ -369,16 +382,17 @@ Shell::Shell(QtRomBrowser * Source, QWidget * Parent) :
 
     // the header: search and view buttons
     QWidget * Header = new QWidget(Right);
-    Header->setFixedHeight(T().HeaderHeight + 8);
+    Header->setFixedHeight(T().HeaderHeight + 18);
     QHBoxLayout * HeaderLayout = new QHBoxLayout(Header);
-    HeaderLayout->setContentsMargins(14, 10, 14, 6);
+    HeaderLayout->setContentsMargins(22, 14, 22, 10);
     HeaderLayout->setSpacing(10);
     m_Search = new SearchEdit(Header);
     m_Search->setObjectName("VxSearch");
     m_Search->setProperty("vx", "search");
     m_Search->setClearButtonEnabled(true);
     m_Search->setPlaceholderText(Tr("Buscar ROMs...", "Search ROMs..."));
-    m_Search->setMaximumWidth(460);
+    m_Search->setMaximumWidth(300);
+    m_Search->installEventFilter(this);
     m_ScanLabel = new QLabel(Header);
     SetRole(m_ScanLabel, "muted");
     m_ScanLabel->setObjectName("VxScanLabel");
@@ -426,11 +440,11 @@ Shell::Shell(QtRomBrowser * Source, QWidget * Parent) :
     HeaderLayout->addWidget(m_Title);
     HeaderLayout->addWidget(m_Count, 0, Qt::AlignVCenter);
     HeaderLayout->addSpacing(8);
-    HeaderLayout->addWidget(m_Search, 1);
+    HeaderLayout->addStretch(1);
     HeaderLayout->addWidget(m_ScanLabel);
+    HeaderLayout->addWidget(m_Search, 2);
     HeaderLayout->addWidget(Rescan);
     HeaderLayout->addWidget(OpenRom);
-    HeaderLayout->addStretch(0);
     HeaderLayout->addWidget(m_ViewButtons);
     RightLayout->addWidget(Header);
 
@@ -549,6 +563,10 @@ void Shell::ShowPage(const QString & Page)
     {
         Id = "library";
     }
+    if (m_Pages->currentWidget() != Widget)
+    {
+        Motion::CrossFade(m_Pages, 200);
+    }
     m_Pages->setCurrentWidget(Widget);
     if (BrowsePage * P = this->Page(Id))
     {
@@ -590,6 +608,7 @@ void Shell::UpdateCount()
 
 void Shell::ApplyViewMode(const QString & Mode)
 {
+    Motion::CrossFade(m_Pages, 180);
     if (BrowsePage * Page = this->Page(CurrentPage()))
     {
         Page->SetMode(Mode);
@@ -655,6 +674,44 @@ void Shell::SelectRom(const QString & Path)
         Page->Browser()->SelectPath(Path);
     }
     m_Disks->Browser()->SelectPath(Path);
+}
+
+bool Shell::eventFilter(QObject * Watched, QEvent * Event)
+{
+    if (Watched == m_Search && (Event->type() == QEvent::FocusIn || Event->type() == QEvent::FocusOut))
+    {
+        const int Goal = Event->type() == QEvent::FocusIn || !m_Search->text().isEmpty() ? 440 : 300;
+        if (!Motion::Enabled())
+        {
+            m_Search->setMaximumWidth(Goal);
+        }
+        else
+        {
+            QPropertyAnimation * Grow = new QPropertyAnimation(m_Search, "maximumWidth", m_Search);
+            Grow->setDuration(260);
+            Grow->setEasingCurve(QEasingCurve::OutCubic);
+            Grow->setStartValue(m_Search->maximumWidth());
+            Grow->setEndValue(Goal);
+            Grow->start(QAbstractAnimation::DeleteWhenStopped);
+        }
+    }
+    return QWidget::eventFilter(Watched, Event);
+}
+
+// The background: the colour of the theme with a soft light of the accent from the top
+void Shell::paintEvent(QPaintEvent *)
+{
+    QPainter P(this);
+    QStyleOption Option;
+    Option.initFrom(this);
+    style()->drawPrimitive(QStyle::PE_Widget, &Option, &P, this);
+    QRadialGradient Light(QPointF(width() * 0.55, -height() * 0.35), qMax(width(), height()) * 0.85);
+    QColor Accent = T().Accent;
+    Accent.setAlpha(26);
+    Light.setColorAt(0.0, Accent);
+    Accent.setAlpha(0);
+    Light.setColorAt(1.0, Accent);
+    P.fillRect(rect(), Light);
 }
 
 void Shell::keyPressEvent(QKeyEvent * Event)

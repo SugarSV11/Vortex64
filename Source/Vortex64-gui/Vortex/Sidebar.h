@@ -1,9 +1,11 @@
 #pragma once
 
+#include <QRectF>
 #include <QWidget>
 
 class QPushButton;
 class QButtonGroup;
+class QVariantAnimation;
 
 namespace Vortex
 {
@@ -25,7 +27,15 @@ Q_SIGNALS:
     void DebuggerRequested();
     void AboutRequested();
 
+protected:
+    void paintEvent(QPaintEvent * Event) override;
+    void resizeEvent(QResizeEvent * Event) override;
+    void showEvent(QShowEvent * Event) override;
+
 private:
+    void MoveIndicator(bool Animated);
+    QRectF m_Indicator;
+    QVariantAnimation * m_Slide = nullptr;
     QPushButton * AddNav(const QString & Id, QWidget * Parent);
     QButtonGroup * m_Group;
     QPushButton * m_Library, * m_Recent, * m_Favorites, * m_Disks, * m_Settings, * m_Debugger, * m_About;

@@ -2,6 +2,7 @@
 
 #include "LibraryModel.h"
 
+#include <QHash>
 #include <QListView>
 #include <QStyledItemDelegate>
 #include <QTreeView>
@@ -55,10 +56,28 @@ class GameGrid : public QListView
 public:
     explicit GameGrid(QWidget * Parent = nullptr);
     void UpdateGrid();
+    // 0..1: how much the card of the row is lifted (pointer) and marked (selection), animated
+    double HoverAmount(int Row) const
+    {
+        return m_Hover.value(Row, 0.0);
+    }
+    double SelectAmount(int Row) const
+    {
+        return m_Select.value(Row, 0.0);
+    }
+    void Kick();
 
 protected:
     void resizeEvent(QResizeEvent * Event) override;
     void mouseMoveEvent(QMouseEvent * Event) override;
+    void leaveEvent(QEvent * Event) override;
+    void timerEvent(QTimerEvent * Event) override;
+
+private:
+    void Step();
+    QHash<int, double> m_Hover, m_Select;
+    int m_HoverRow = -1;
+    int m_Timer = 0;
 };
 
 // Presents a LibraryProxy as a grid of cards, a list or a compact list; the selection is shared

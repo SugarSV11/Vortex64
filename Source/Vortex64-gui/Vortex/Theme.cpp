@@ -2,8 +2,11 @@
 #include "Icons.h"
 
 #include <QApplication>
+#include <QGuiApplication>
 #include <QDialog>
 #include <QMainWindow>
+#include <QMenu>
+#include <QPropertyAnimation>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPalette>
@@ -90,7 +93,10 @@ QWidget { color: @TextPrimary; selection-background-color: @Selected; selection-
 QMainWindow, QDialog, QWidget#VxRoot { background: @Background; }
 QToolTip { background: @SurfaceElevated; color: @TextPrimary; border: 1px solid @Border; padding: 4px 6px; border-radius: @SmallRadiuspx; }
 QLabel { background: transparent; }
-QLabel[vx="title"] { font-size: 20px; font-weight: 600; }
+QLabel[vx="title"] { font-size: 24px; font-weight: 700; }
+QLabel[vx="hero"] { font-size: 30px; font-weight: 800; }
+QLabel[vx="kicker"] { color: @Accent; font-size: 11px; font-weight: 700; letter-spacing: 2px; }
+QLabel[vx="chip"] { background: rgba(255, 255, 255, 18); border: 1px solid rgba(255, 255, 255, 22); border-radius: 11px; padding: 3px 11px; font-size: 12px; }
 QLabel[vx="heading"] { font-size: 15px; font-weight: 600; }
 QLabel[vx="subtitle"], QLabel[vx="muted"] { color: @TextSecondary; }
 QLabel[vx="mono"] { font-family: "@Mono"; }
@@ -99,7 +105,7 @@ QLabel:disabled { color: @TextDisabled; }
 /* surfaces */
 QWidget[vx="page"] { background: @Background; }
 QWidget[vx="panel"], QFrame[vx="panel"] { background: @Surface; border: 1px solid @Border; border-radius: @CornerRadiuspx; }
-QWidget[vx="sidebar"] { background: @Sidebar; border-right: 1px solid @Border; }
+QWidget[vx="sidebar"] { background: @Sidebar; border-right: 1px solid rgba(255, 255, 255, 12); }
 QWidget[vx="toolbar"] { background: @Background; }
 QWidget[vx="detail"] { background: @Surface; border-top: 1px solid @Border; }
 QWidget[vx="footer"] { background: @Sidebar; border-top: 1px solid @Border; }
@@ -142,8 +148,9 @@ QPushButton:focus, QToolButton:focus { border: 1px solid @Accent; }
 QPushButton:disabled, QToolButton:disabled { color: @TextDisabled; background: @Surface; border-color: @Border; }
 QPushButton:default { background: @Selected; border: 1px solid #4d586b; }
 QPushButton:default:hover { background: #46505f; }
-QPushButton[vx="primary"] { background: #4a6089; border: 1px solid #6a82b0; color: #ffffff; font-weight: 700; font-size: 14px; padding: 0 24px; min-height: 40px; border-radius: @CornerRadiuspx; }
-QPushButton[vx="primary"]:hover { background: #566e9c; }
+QPushButton[vx="primary"] { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #566e9c, stop:1 #44587f); border: 1px solid #6a82b0; color: #ffffff; font-weight: 700; font-size: 14px; padding: 0 24px; min-height: 40px; border-radius: 18px; }
+QPushButton#VxStart { font-size: 16px; border-radius: 22px; min-height: 50px; }
+QPushButton[vx="primary"]:hover { background: #5f79aa; }
 QPushButton#VxDiskExplore, QPushButton#VxDiskSettings { min-height: 40px; border-radius: @CornerRadiuspx; }
 QPushButton[vx="primary"]:pressed { background: #3d5078; }
 QPushButton[vx="primary"]:disabled { background: @SurfaceElevated; border-color: @Border; color: @TextDisabled; }
@@ -164,7 +171,8 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QComboBox { back
 QTextEdit, QPlainTextEdit { padding: 6px 8px; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 1px solid @Accent; }
 QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled { color: @TextDisabled; }
-QLineEdit[vx="search"] { background: @Surface; border-radius: 18px; padding-left: 6px; min-height: 36px; }
+QLineEdit[vx="search"] { background: rgba(255, 255, 255, 10); border: 1px solid rgba(255, 255, 255, 18); border-radius: 20px; padding-left: 8px; min-height: 40px; }
+QLineEdit[vx="search"]:focus { background: @Surface; border: 1px solid @Accent; }
 QLineEdit[vx="search"]:hover { background: @SurfaceElevated; }
 QComboBox { padding-right: 24px; }
 QComboBox::drop-down { border: 0; width: 22px; }
@@ -181,7 +189,7 @@ QCheckBox::indicator:disabled, QRadioButton::indicator:disabled { background: @B
 QCheckBox:focus, QRadioButton:focus { color: @TextPrimary; }
 QCheckBox:disabled, QRadioButton:disabled { color: @TextDisabled; }
 
-QGroupBox { background: transparent; border: 1px solid @Border; border-radius: @CornerRadiuspx; margin-top: 14px; padding: 14px 10px 10px 10px; }
+QGroupBox { background: @Surface; border: 1px solid @Border; border-radius: @CornerRadiuspx; margin-top: 14px; padding: 14px 10px 10px 10px; }
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 12px; padding: 0 6px; color: @TextSecondary; }
 
 /* lists, trees, tables */
@@ -191,7 +199,7 @@ QAbstractItemView::item:hover { background: @Hover; }
 QAbstractItemView::item:selected { background: @Selected; color: @TextPrimary; }
 QAbstractItemView:focus { border: 1px solid @Accent; }
 QListView[vx="nav"], QListWidget[vx="nav"] { background: transparent; border: 0; }
-QListWidget[vx="nav"]::item { padding: 0 10px; border-radius: @SmallRadiuspx; margin: 0; }
+QListWidget[vx="nav"]::item { padding: 0 12px; border-radius: @CornerRadiuspx; margin: 0; min-height: 40px; }
 QListWidget[vx="nav"]::item:selected { background: @Selected; }
 QListWidget[vx="nav"]::item:hover:!selected { background: @Hover; }
 QHeaderView { background: transparent; border: 0; }
@@ -199,25 +207,26 @@ QHeaderView::section { background: @Surface; color: @TextSecondary; border: 0; b
 QHeaderView::section:hover { color: @TextPrimary; background: @SurfaceElevated; }
 QTableCornerButton::section { background: @Surface; border: 0; }
 
-/* tabs */
-QTabWidget::pane { border: 1px solid @Border; border-radius: @SmallRadiuspx; top: -1px; background: @Surface; }
+/* tabs: pills */
+QTabWidget::pane { border: 1px solid @Border; border-radius: @CornerRadiuspx; top: 6px; background: @Surface; }
 QTabBar { background: transparent; }
-QTabBar::tab { background: transparent; color: @TextSecondary; padding: 7px 16px; border: 0; border-bottom: 2px solid transparent; margin-right: 2px; }
-QTabBar::tab:hover { color: @TextPrimary; }
-QTabBar::tab:selected { color: @TextPrimary; border-bottom: 2px solid @Accent; background: @Surface; }
+QTabBar::tab { background: transparent; color: @TextSecondary; padding: 7px 16px; border: 1px solid transparent; border-radius: 15px; margin: 0 3px; }
+QTabBar::tab:hover { color: @TextPrimary; background: @Hover; }
+QTabBar::tab:selected { color: @TextPrimary; background: @Selected; border: 1px solid @Accent; }
 QTabBar::tab:focus { color: @TextPrimary; }
 
 /* menus */
-QMenuBar { background: @Background; color: @TextPrimary; border-bottom: 1px solid @Border; padding: 2px 4px; }
-QMenuBar::item { background: transparent; padding: 5px 10px; border-radius: @SmallRadiuspx; }
-QMenuBar::item:selected, QMenuBar::item:pressed { background: @Hover; }
-QMenu { background: @SurfaceElevated; border: 1px solid @Border; border-radius: 6px; padding: 4px; }
-QMenu::item { padding: 6px 28px 6px 24px; border-radius: 6px; }
+QMenuBar { background: @Sidebar; color: @TextSecondary; border-bottom: 1px solid @Border; padding: 4px 8px; }
+QMenuBar::item { background: transparent; padding: 6px 12px; border-radius: 13px; }
+QMenuBar::item:selected, QMenuBar::item:pressed { background: @Selected; color: @TextPrimary; }
+QMenu { background: @Surface; border: 1px solid @Border; padding: 8px; }
+QMenu::item { padding: 8px 36px 8px 30px; border-radius: @SmallRadiuspx; margin: 1px 0; }
 QMenu::item:selected { background: @Selected; }
 QMenu::item:disabled { color: @TextDisabled; }
-QMenu::separator { height: 1px; background: @Border; margin: 4px 8px; }
-QMenu::indicator { width: 14px; height: 14px; left: 6px; }
-QStatusBar { background: @Background; color: @TextSecondary; border-top: 1px solid @Border; }
+QMenu::separator { height: 1px; background: @Border; margin: 6px 10px; }
+QMenu::icon { left: 8px; }
+QMenu::indicator { width: 14px; height: 14px; left: 8px; }
+QStatusBar { background: @Sidebar; color: @TextSecondary; border-top: 1px solid @Border; }
 QStatusBar::item { border: 0; }
 QStatusBar QLabel { color: @TextSecondary; }
 
@@ -270,6 +279,18 @@ public:
     using QObject::QObject;
     bool eventFilter(QObject * Watched, QEvent * Event) override
     {
+        if (Event->type() == QEvent::Show && m_Animate)
+        {
+            if (QMenu * Menu = qobject_cast<QMenu *>(Watched))
+            {
+                QPropertyAnimation * Fade = new QPropertyAnimation(Menu, "windowOpacity", Menu);
+                Fade->setDuration(140);
+                Fade->setEasingCurve(QEasingCurve::OutCubic);
+                Fade->setStartValue(0.0);
+                Fade->setEndValue(1.0);
+                Fade->start(QAbstractAnimation::DeleteWhenStopped);
+            }
+        }
         if (Event->type() == QEvent::Show || Event->type() == QEvent::WindowTitleChange)
         {
             QWidget * Widget = qobject_cast<QWidget *>(Watched);
@@ -286,6 +307,8 @@ public:
         }
         return false;
     }
+
+    bool m_Animate = qgetenv("VORTEX_NO_ANIM").isEmpty() && QGuiApplication::platformName() != QStringLiteral("offscreen");
 
 private:
     bool m_Busy = false;

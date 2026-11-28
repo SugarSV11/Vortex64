@@ -272,6 +272,7 @@ private:
     bool DirectedMemory(Counters & C);
     bool DirectedArithmetic(Counters & C);
     bool DirectedSubu(Counters & C);
+    bool DirectedPressure(Counters & C);
     bool DirectedLoops(Counters & C);
     void DirectedState(State & S, uint32_t StartPc);
     void LoadConstant(std::vector<uint32_t> & Program, int Rd, uint64_t Value);
@@ -1827,9 +1828,52 @@ bool Fuzzer::DirectedSubu(Counters & C)
     return true;
 }
 
+// Comparisons with the register cache full of values that have to be written back: making room for
+// the result must not happen between the comparison and the reading of the flags (the random
+// programs are too short to get there often)
+bool Fuzzer::DirectedPressure(Counters & C)
+{
+    static const uint64_t Values[] = {0, 1, (uint64_t)-1, 0x7FFFFFFFull, 0xFFFFFFFF80000000ull, 0x100000000ull};
+    int Case = 0;
+    for (int Busy = 2; Busy <= 18; Busy++)
+    {
+        for (uint32_t Function = 42; Function <= 43; Function++) // SLT, SLTU
+        {
+            for (const uint64_t A : Values)
+            {
+                std::vector<uint32_t> Program;
+                for (int r = 11; r < 11 + Busy; r++)
+                {
+                    Program.push_back(RType(33, r, r, r)); // ADDU r, r, r
+                }
+                Program.push_back(RType(Function, 8, 9, 10));
+                // the registers are used again, so that they stay cached in the other order
+                Program.push_back(RType(Function, 9, 8, 2));
+                for (int r = 11; r < 11 + Busy; r++)
+                {
+                    Program.push_back(RType(33, r, 10, 3));
+                    Program.push_back(RType(Function, 8, r, 4));
+                }
+                Program.push_back(RType(12, 0, 0, 0));
+                const uint32_t StartPc = ProgramBase + 0x300;
+                State Initial;
+                DirectedState(Initial, StartPc + (uint32_t)Case);
+                Initial.Pc = (uint64_t)(int64_t)(int32_t)StartPc;
+                Initial.Gpr[8] = g_Options.Core32 ? (uint64_t)(int64_t)(int32_t)A : A;
+                Initial.Gpr[9] = 1;
+                if (!Evaluate("pressure " + std::to_string(Case++), Program, StartPc, Initial, C))
+                {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 bool Fuzzer::Directed(Counters & C)
 {
-    return DirectedBranches(C) && DirectedJumps(C) && DirectedLoops(C) && DirectedMemory(C) && DirectedArithmetic(C) && DirectedSubu(C);
+    return DirectedBranches(C) && DirectedJumps(C) && DirectedLoops(C) && DirectedMemory(C) && DirectedArithmetic(C) && DirectedSubu(C) && DirectedPressure(C);
 }
 
 bool Fuzzer::Run()

@@ -265,6 +265,8 @@ private:
     void LoadBranchTargetToPC();
     // The integer operations of a 32 bit core
     void CompileBinary32(int32_t Op, int32_t Rd, int32_t Rs, int32_t Rt, bool UseImm, uint32_t Imm);
+    void CompileLogic64(int32_t Op, int32_t Rd, int32_t Rs, int32_t Rt, bool UseImm, uint32_t Imm);
+    asmjit::x86::Gp LoadOperand64(int32_t MipsReg);
     void CompileSetLess32(bool Unsigned, int32_t Rd, int32_t Rs, int32_t Rt, bool UseImm, int32_t Imm);
     void CompileMoveToHiLo(void * Variable, const char * Name);
     void EqualBranchCompare(bool BranchOnEqual);

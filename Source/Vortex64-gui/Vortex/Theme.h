@@ -40,10 +40,10 @@ struct Tokens
     int Spacing = 12;
     int SmallSpacing = 6;
     int ControlHeight = 32;
-    int SidebarWidth = 200;
+    int SidebarWidth = 88;
     int HeaderHeight = 56;
-    int DetailPanelHeight = 112;
-    int CardWidth = 150;
+    int DetailPanelHeight = 184;
+    int CardWidth = 172;
     int CardCoverHeight = 130;
 
     QString MonoFamily = QStringLiteral("JetBrains Mono, DejaVu Sans Mono, Liberation Mono, monospace");

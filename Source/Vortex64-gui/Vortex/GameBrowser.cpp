@@ -1,6 +1,7 @@
 #include "GameBrowser.h"
 #include "Covers.h"
 #include "Icons.h"
+#include "Motion.h"
 #include "Store.h"
 #include "Strings.h"
 #include "Theme.h"
@@ -18,6 +19,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QStackedLayout>
+#include <QTimerEvent>
 #include <QVBoxLayout>
 
 namespace Vortex
@@ -52,7 +54,7 @@ QRect CardDelegate::CoverRect(const QRect & Card)
 
 int CardDelegate::CardHeightFor(int Width)
 {
-    return Pad + (Width - 2 * Pad) + 6 + 34 + 2 + 20 + Pad;
+    return Pad + (Width - 2 * Pad) + 10 + 40 + 2 + 20 + Pad;
 }
 
 QRect CardDelegate::StarRect(const QRect & Card)
@@ -69,64 +71,106 @@ void CardDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, cons
 {
     P->save();
     P->setRenderHint(QPainter::Antialiasing);
+    P->setRenderHint(QPainter::SmoothPixmapTransform);
     const Tokens & K = T();
     const QRect Card = Option.rect.adjusted(3, 3, -3, -3);
-    const bool Selected = Option.state & QStyle::State_Selected;
-    const bool Hover = Option.state & QStyle::State_MouseOver;
+    const GameGrid * Grid = qobject_cast<const GameGrid *>(parent());
+    const bool HoverState = Option.state & QStyle::State_MouseOver;
+    const bool SelectedState = Option.state & QStyle::State_Selected;
+    const double H = Grid != nullptr ? Grid->HoverAmount(Index.row()) : (HoverState ? 1.0 : 0.0);
+    const double S = Grid != nullptr ? Grid->SelectAmount(Index.row()) : (SelectedState ? 1.0 : 0.0);
     const bool Favorite = Index.data(LibraryModel::FavoriteRole).toBool();
-    // every game sits on its own card; the accent marks the one under the pointer and the selected one
-    QColor Edge = K.Border;
-    if (Selected || Hover)
+    auto Alpha = [](QColor C, double A) {
+        C.setAlphaF(qBound(0.0, A, 1.0));
+        return C;
+    };
+
+    // the cover rises towards the pointer and grows a little
+    const QRectF Base = CoverRect(Card);
+    const double Grow = 3.0 * H;
+    const QRectF Cover = Base.adjusted(-Grow, -Grow - 5.0 * H, Grow, Grow - 5.0 * H);
+    const double Radius = 10.0;
+
+    // its shadow: wider and softer the higher it is; the selected one glows with the accent
+    P->setPen(Qt::NoPen);
+    for (int Layer = 6; Layer >= 1; Layer--)
     {
-        Edge = K.Accent;
-        Edge.setAlpha(Selected ? 200 : 100);
+        const double Spread = Layer * (1.2 + 1.4 * H);
+        P->setBrush(QColor(0, 0, 0, int(10 + 9 * H)));
+        P->drawRoundedRect(Cover.adjusted(-Spread * 0.6, Spread * 0.4 + 2 + 4 * H, Spread * 0.6, Spread + 2 + 4 * H), Radius + Spread, Radius + Spread);
     }
-    P->setPen(QPen(Edge, 1));
-    P->setBrush(Selected ? K.Selected : (Hover ? K.SurfaceElevated : K.Surface));
-    P->drawRoundedRect(QRectF(Card).adjusted(0.5, 0.5, -0.5, -0.5), K.CornerRadius, K.CornerRadius);
-    if (Option.state & QStyle::State_HasFocus && Selected)
+    if (S > 0.0)
     {
-        P->setPen(QPen(K.Accent, 1.5));
-        P->setBrush(Qt::NoBrush);
-        P->drawRoundedRect(QRectF(Card).adjusted(0.5, 0.5, -0.5, -0.5), K.CornerRadius, K.CornerRadius);
+        for (int Layer = 5; Layer >= 1; Layer--)
+        {
+            const double Spread = Layer * 2.2;
+            P->setBrush(Alpha(K.Accent, 0.07 * S));
+            P->drawRoundedRect(Cover.adjusted(-Spread, -Spread, Spread, Spread), Radius + Spread, Radius + Spread);
+        }
     }
-    const QRect Cover = CoverRect(Card);
-    const LibraryModel * Source = qobject_cast<const LibraryModel *>(qobject_cast<const QAbstractProxyModel *>(Index.model()) ? qobject_cast<const QAbstractProxyModel *>(Index.model())->sourceModel() : Index.model());
-    const QModelIndex SourceIndex = qobject_cast<const QAbstractProxyModel *>(Index.model()) ? qobject_cast<const QAbstractProxyModel *>(Index.model())->mapToSource(Index) : Index;
+
+    // the cover, with rounded corners
+    QPainterPath Shape;
+    Shape.addRoundedRect(Cover, Radius, Radius);
+    const QAbstractProxyModel * Proxy = qobject_cast<const QAbstractProxyModel *>(Index.model());
+    const LibraryModel * Source = qobject_cast<const LibraryModel *>(Proxy ? Proxy->sourceModel() : Index.model());
     if (Source != nullptr)
     {
+        const QModelIndex SourceIndex = Proxy ? Proxy->mapToSource(Index) : Index;
         const qreal Ratio = P->device()->devicePixelRatioF();
-        const QPixmap Pix = Covers::Instance().Cover(Source->At(SourceIndex.row()), Cover.size(), Ratio);
-        const QSizeF Logical = QSizeF(Pix.size()) / Pix.devicePixelRatio();
-        const QPointF At(Cover.center().x() - Logical.width() / 2.0 + 0.5, Cover.center().y() - Logical.height() / 2.0 + 0.5);
-        // a discreet shadow under the cover (three soft layers)
-        P->setPen(Qt::NoPen);
-        for (int Layer = 3; Layer >= 1; Layer--)
+        const QPixmap Pix = Covers::Instance().Cover(Source->At(SourceIndex.row()), Base.size().toSize(), Ratio);
+        P->save();
+        P->setClipPath(Shape);
+        P->fillRect(Cover, K.SurfaceElevated);
+        P->drawPixmap(Cover, Pix, QRectF(Pix.rect()));
+        // light that runs over it while the pointer is there
+        if (H > 0.0)
         {
-            P->setBrush(QColor(0, 0, 0, Selected || Hover ? 26 : 20));
-            P->drawRoundedRect(QRectF(At, Logical).adjusted(-Layer * 0.6, Layer * 0.6, Layer * 0.6, Layer * 1.6), 9, 9);
+            QLinearGradient Gloss(Cover.topLeft(), Cover.bottomRight());
+            Gloss.setColorAt(0.0, QColor(255, 255, 255, int(46 * H)));
+            Gloss.setColorAt(0.45, QColor(255, 255, 255, int(8 * H)));
+            Gloss.setColorAt(1.0, QColor(255, 255, 255, 0));
+            P->fillRect(Cover, Gloss);
         }
-        P->drawPixmap(At, Pix);
+        // the lower part darkens a little (the title is below it, the cover reads better)
+        QLinearGradient Fade(Cover.topLeft(), Cover.bottomLeft());
+        Fade.setColorAt(0.6, QColor(0, 0, 0, 0));
+        Fade.setColorAt(1.0, QColor(0, 0, 0, 60));
+        P->fillRect(Cover, Fade);
+        P->restore();
     }
-    // title: up to two lines
-    const QRect TitleRect(Card.left() + Pad, Cover.bottom() + 8, Card.width() - 2 * Pad, 34);
-    P->setFont(PixelFont(Option.font, 12, true));
-    P->setPen(K.TextPrimary);
-    const QString Title = Index.data(LibraryModel::NameRole).toString();
-    // the name without its region: it has its own line
-    QString Shown = Title;
+    // the edge: a thin light line, the accent ring when selected
+    P->setBrush(Qt::NoBrush);
+    P->setPen(QPen(QColor(255, 255, 255, int(22 + 40 * H)), 1));
+    P->drawPath(Shape);
+    if (S > 0.0)
+    {
+        P->setPen(QPen(Alpha(K.Accent, S), 2.0));
+        P->drawRoundedRect(Cover.adjusted(-3, -3, 3, 3), Radius + 3, Radius + 3);
+    }
+    if (Option.state & QStyle::State_HasFocus && SelectedState && S < 0.5)
+    {
+        P->setPen(QPen(K.Accent, 1.5));
+        P->drawRoundedRect(Cover.adjusted(-3, -3, 3, 3), Radius + 3, Radius + 3);
+    }
+
+    // title: up to two lines, brighter for the one in use
+    const QRect TitleRect(Card.left() + Pad, int(Base.bottom()) + 10, Card.width() - 2 * Pad, 40);
+    P->setFont(PixelFont(Option.font, 13, true));
+    QColor TitleColor = K.TextSecondary;
+    const double Lit = qMax(H, S);
+    TitleColor.setRgb(int(TitleColor.red() + (K.TextPrimary.red() - TitleColor.red()) * (0.55 + 0.45 * Lit)), int(TitleColor.green() + (K.TextPrimary.green() - TitleColor.green()) * (0.55 + 0.45 * Lit)), int(TitleColor.blue() + (K.TextPrimary.blue() - TitleColor.blue()) * (0.55 + 0.45 * Lit)));
+    P->setPen(TitleColor);
+    QString Shown = Index.data(LibraryModel::NameRole).toString();
     const int Paren = Shown.lastIndexOf(QStringLiteral(" ("));
     if (Paren > 0 && Shown.endsWith(QLatin1Char(')')))
     {
         Shown = Shown.left(Paren);
     }
-    QTextOption Wrap(Qt::AlignLeft | Qt::AlignTop);
-    Wrap.setWrapMode(QTextOption::WordWrap);
     const QFontMetrics FM(P->font());
     QString Elided = Shown;
     if (FM.boundingRect(TitleRect, Qt::TextWordWrap, Shown).height() > TitleRect.height())
     {
-        // two lines at most, the second elided
         const QStringList Words = Shown.split(' ');
         QString First;
         int Used = 0;
@@ -139,22 +183,20 @@ void CardDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, cons
             }
             First = Candidate;
         }
-        const QString Rest = Words.mid(Used).join(' ');
-        Elided = First + '\n' + FM.elidedText(Rest, Qt::ElideRight, TitleRect.width());
+        Elided = First + '\n' + FM.elidedText(Words.mid(Used).join(' '), Qt::ElideRight, TitleRect.width());
     }
     P->drawText(TitleRect, Elided.contains('\n') ? int(Qt::AlignLeft | Qt::AlignTop) : int(Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap), Elided);
     // region
     const QRect Bottom(Card.left() + Pad, Card.bottom() - Pad - 20, Card.width() - 2 * Pad - 22, 20);
-    const char Country = (char)Index.data(LibraryModel::CountryRole).toInt();
-    const QRectF Flag(Bottom.left(), Bottom.center().y() - 5.5, 16, 11);
-    PaintFlag(*P, Flag, Country);
+    PaintFlag(*P, QRectF(Bottom.left(), Bottom.center().y() - 5.5, 16, 11), (char)Index.data(LibraryModel::CountryRole).toInt());
     P->setFont(PixelFont(Option.font, 11));
     P->setPen(K.TextSecondary);
     P->drawText(QRect(Bottom.left() + 21, Bottom.top(), Bottom.width() - 21, Bottom.height()), Qt::AlignVCenter | Qt::AlignLeft, Index.data(LibraryModel::RegionRole).toString());
     // the empty star only where it can be used, so that the favourites stand out
-    if (Favorite || Hover || Selected)
+    if (Favorite || H > 0.05 || SelectedState)
     {
-        PaintStar(P, StarRect(Card), Favorite, Hover);
+        P->setOpacity(Favorite || SelectedState ? 1.0 : H);
+        PaintStar(P, StarRect(Card), Favorite, HoverState);
     }
     P->restore();
 }
@@ -325,7 +367,91 @@ void GameGrid::mouseMoveEvent(QMouseEvent * Event)
         const QRect Card = visualRect(Index).adjusted(3, 3, -3, -3);
         OnStar = CardDelegate::StarRect(Card).adjusted(-4, -4, 4, 4).contains(Event->position().toPoint());
     }
-    viewport()->setCursor(OnStar ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    viewport()->setCursor(Index.isValid() ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    Q_UNUSED(OnStar);
+    if (Index.row() != m_HoverRow)
+    {
+        m_HoverRow = Index.isValid() ? Index.row() : -1;
+        Kick();
+    }
+}
+
+void GameGrid::leaveEvent(QEvent * Event)
+{
+    QListView::leaveEvent(Event);
+    m_HoverRow = -1;
+    Kick();
+}
+
+void GameGrid::Kick()
+{
+    if (m_Timer == 0)
+    {
+        m_Timer = startTimer(16, Qt::PreciseTimer);
+    }
+    Step();
+}
+
+void GameGrid::timerEvent(QTimerEvent * Event)
+{
+    if (Event->timerId() == m_Timer)
+    {
+        Step();
+        return;
+    }
+    QListView::timerEvent(Event);
+}
+
+// Every animated card moves a step towards what it should be; the timer stops when all are still
+void GameGrid::Step()
+{
+    if (model() == nullptr)
+    {
+        return;
+    }
+    const int Current = selectionModel() != nullptr && selectionModel()->currentIndex().isValid() ? selectionModel()->currentIndex().row() : -1;
+    const int Rows = model()->rowCount();
+    bool Moving = false;
+    auto Advance = [&](QHash<int, double> & Values, int Target, double Rate) {
+        if (Target >= 0 && !Values.contains(Target))
+        {
+            Values.insert(Target, 0.0);
+        }
+        for (auto It = Values.begin(); It != Values.end();)
+        {
+            if (It.key() >= Rows)
+            {
+                It = Values.erase(It);
+                continue;
+            }
+            const double Goal = It.key() == Target ? 1.0 : 0.0;
+            const double Next = Motion::Approach(It.value(), Goal, Rate);
+            if (Next != It.value())
+            {
+                viewport()->update(visualRect(model()->index(It.key(), 0)));
+                It.value() = Next;
+            }
+            if (Next != Goal)
+            {
+                Moving = true;
+            }
+            if (Next == 0.0 && Goal == 0.0)
+            {
+                It = Values.erase(It);
+            }
+            else
+            {
+                ++It;
+            }
+        }
+    };
+    Advance(m_Hover, m_HoverRow, 0.24);
+    Advance(m_Select, Current, 0.2);
+    if (!Moving && m_Timer != 0)
+    {
+        killTimer(m_Timer);
+        m_Timer = 0;
+    }
 }
 
 // ---------------------------------------------------------------- the browser
@@ -341,6 +467,7 @@ GameBrowser::GameBrowser(LibraryProxy * Proxy, QWidget * Parent) :
     m_Views = new QStackedLayout(m_Content);
     m_Views->setContentsMargins(0, 0, 0, 0);
     m_Grid = new GameGrid(m_Content);
+    m_Grid->setObjectName("VxGrid");
     m_Grid->setModel(Proxy);
     m_List = new QTreeView(m_Content);
     m_List->setModel(Proxy);
@@ -408,7 +535,12 @@ GameBrowser::GameBrowser(LibraryProxy * Proxy, QWidget * Parent) :
     connect(m_Proxy, &QAbstractItemModel::rowsRemoved, this, &GameBrowser::UpdateEmpty);
     connect(m_Proxy, &QAbstractItemModel::modelReset, this, &GameBrowser::UpdateEmpty);
     connect(m_Proxy, &QAbstractItemModel::layoutChanged, this, &GameBrowser::UpdateEmpty);
-    connect(m_Grid->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex & Current) { Q_EMIT Selected(PathAt(Current)); });
+    connect(m_Grid->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex & Current) {
+        m_Grid->Kick();
+        Q_EMIT Selected(PathAt(Current));
+    });
+    connect(m_Proxy, &QAbstractItemModel::modelReset, m_Grid, &GameGrid::Kick);
+    connect(m_Proxy, &QAbstractItemModel::layoutChanged, m_Grid, &GameGrid::Kick);
     connect(&Covers::Instance(), &Covers::CoverReady, this, [this]() {
         m_Grid->viewport()->update();
         m_List->viewport()->update();

@@ -79,7 +79,8 @@ void CX64RecompilerOps::CompileInterpreterOp(int32_t DestReg)
 
 // ---- the integer operations of a 32 bit core ----
 // Every register holds a sign extended 32 bit value (written back that way), so the operations
-// work on the low 32 bits. A 64 bit core is left to the interpreter's implementation for now.
+// work on the low 32 bits. Where the result is a sign extended 32 bit value a 64 bit core does the
+// same; its logical operations and comparisons look at all 64 bits (CompileLogic64).
 
 // Rd = Rs <Op> Rt, or Rs <Op> an immediate. Op: 0 add, 1 sub, 2 and, 3 or, 4 xor
 void CX64RecompilerOps::CompileBinary32(int32_t Op, int32_t Rd, int32_t Rs, int32_t Rt, bool UseImm, uint32_t Imm)
@@ -190,6 +191,70 @@ void CX64RecompilerOps::CompileBinary32(int32_t Op, int32_t Rd, int32_t Rs, int3
     }
 }
 
+// The 64 bits of an operand in a register to read from. Unlike LoadForCompare it takes the constants,
+// which are not in memory yet.
+asmjit::x86::Gp CX64RecompilerOps::LoadOperand64(int32_t MipsReg)
+{
+    if (MipsReg == 0 || m_RegWorkingSet.IsConst(MipsReg))
+    {
+        const asmjit::x86::Gp Tmp = m_RegWorkingSet.Map_TempReg(asmjit::x86::Gpq(), -1, asmjit::RegType::kX86_Gpq);
+        const int64_t Value = MipsReg == 0 ? 0 : (int64_t)m_RegWorkingSet.GetMipsRegLo_S(MipsReg);
+        m_Assembler.mov(Tmp.r64(), Value);
+        return Tmp.r64();
+    }
+    return LoadForCompare(MipsReg, true);
+}
+
+// The logical operations of a 64 bit core. Op: 2 and, 3 or, 4 xor
+void CX64RecompilerOps::CompileLogic64(int32_t Op, int32_t Rd, int32_t Rs, int32_t Rt, bool UseImm, uint32_t Imm)
+{
+    if (Rd == 0)
+    {
+        return;
+    }
+    // two constants (or $zero): the sign extended 32 bit values give a sign extended 32 bit result
+    if ((Rs == 0 || m_RegWorkingSet.IsConst(Rs)) && (UseImm || Rt == 0 || m_RegWorkingSet.IsConst(Rt)))
+    {
+        CompileBinary32(Op, Rd, Rs, Rt, UseImm, Imm);
+        return;
+    }
+    // the operations are commutative: the destination is the first operand when it is also one of them
+    if (!UseImm && Rd == Rt && Rd != Rs)
+    {
+        std::swap(Rs, Rt);
+    }
+    asmjit::x86::Gp Right;
+    if (!UseImm)
+    {
+        Right = LoadOperand64(Rt);
+    }
+    if (Rs != 0)
+    {
+        m_RegWorkingSet.ProtectGPR(Rs);
+    }
+    m_RegWorkingSet.Map_GPR_64bit(Rd, Rs);
+    const asmjit::x86::Gp Target = m_RegWorkingSet.GetMipsRegMap(Rd).r64();
+    if (UseImm)
+    {
+        // (the immediates are 16 bit, zero extended)
+        switch (Op)
+        {
+        case 2: m_Assembler.and_(Target.r64(), (int32_t)Imm); break;
+        case 3: m_Assembler.or_(Target.r64(), (int32_t)Imm); break;
+        default: m_Assembler.xor_(Target.r64(), (int32_t)Imm); break;
+        }
+    }
+    else
+    {
+        switch (Op)
+        {
+        case 2: m_Assembler.and_(Target.r64(), Right.r64()); break;
+        case 3: m_Assembler.or_(Target.r64(), Right.r64()); break;
+        default: m_Assembler.xor_(Target.r64(), Right.r64()); break;
+        }
+    }
+}
+
 // Rd = (Rs < Rt) or (Rs < immediate), signed or unsigned
 void CX64RecompilerOps::CompileSetLess32(bool Unsigned, int32_t Rd, int32_t Rs, int32_t Rt, bool UseImm, int32_t Imm)
 {
@@ -220,6 +285,38 @@ void CX64RecompilerOps::CompileSetLess32(bool Unsigned, int32_t Rd, int32_t Rs, 
         return;
     }
 
+    if (!g_GameSettings.core32Bit)
+    {
+        // all 64 bits are compared (constants are sign extended 32 bit values). Every register is taken
+        // before the comparison: making room for one can write another back, which changes the flags
+        const asmjit::x86::Gp Left64 = LoadOperand64(Rs);
+        asmjit::x86::Gp Right64;
+        if (!BConst)
+        {
+            Right64 = LoadOperand64(Rt);
+        }
+        const asmjit::x86::Gp Byte = m_RegWorkingSet.Map_TempReg(asmjit::x86::Gpd(), -1);
+        if (BConst)
+        {
+            m_Assembler.cmp(Left64.r64(), (int32_t)B);
+        }
+        else
+        {
+            m_Assembler.cmp(Left64.r64(), Right64.r64());
+        }
+        if (Unsigned)
+        {
+            m_Assembler.setb(Byte.r8Lo());
+        }
+        else
+        {
+            m_Assembler.setl(Byte.r8Lo());
+        }
+        m_RegWorkingSet.SetX64Protected(Byte.id(), true);
+        m_RegWorkingSet.Map_GPR_32bit(Rd, true, -1);
+        m_Assembler.movzx(m_RegWorkingSet.GetMipsRegMap(Rd).r32(), Byte.r8Lo());
+        return;
+    }
     if (!AConst && m_RegWorkingSet.IsMapped(Rs))
     {
         m_RegWorkingSet.ProtectGPR(Rs);
@@ -1264,7 +1361,7 @@ void CX64RecompilerOps::JAL()
 void CX64RecompilerOps::ADDI()
 {
     // overflow raises an exception: a 32 bit core compiles it, with a register operand
-    if (!g_GameSettings.core32Bit || m_Opcode.rt == 0 || m_Opcode.rs == 0 || m_RegWorkingSet.IsConst(m_Opcode.rs))
+    if (m_Opcode.rt == 0 || m_Opcode.rs == 0 || m_RegWorkingSet.IsConst(m_Opcode.rs))
     {
         CompileInterpreterOp(m_Opcode.rt);
         return;
@@ -1292,11 +1389,6 @@ void CX64RecompilerOps::ADDIU()
     {
         return;
     }
-    if (!g_GameSettings.core32Bit)
-    {
-        CompileInterpreterOp(m_Opcode.rt);
-        return;
-    }
     // the stack pointer moves in the memory of the host as well
     if (g_GameSettings.fastSP && m_Opcode.rs == 29 && m_Opcode.rt == 29)
     {
@@ -1313,31 +1405,16 @@ void CX64RecompilerOps::ADDIU()
 
 void CX64RecompilerOps::SLTI()
 {
-    if (!g_GameSettings.core32Bit)
-    {
-        CompileInterpreterOp(m_Opcode.rt);
-        return;
-    }
     CompileSetLess32(false, m_Opcode.rt, m_Opcode.rs, -1, true, (int16_t)m_Opcode.immediate);
 }
 
 void CX64RecompilerOps::SLTIU()
 {
-    if (!g_GameSettings.core32Bit)
-    {
-        CompileInterpreterOp(m_Opcode.rt);
-        return;
-    }
     CompileSetLess32(true, m_Opcode.rt, m_Opcode.rs, -1, true, (int16_t)m_Opcode.immediate);
 }
 
 void CX64RecompilerOps::ANDI()
 {
-    if (!g_GameSettings.core32Bit)
-    {
-        CompileInterpreterOp(m_Opcode.rt);
-        return;
-    }
     CompileBinary32(2, m_Opcode.rt, m_Opcode.rs, -1, true, m_Opcode.immediate);
     if (g_GameSettings.fastSP && m_Opcode.rt == 29)
     {
@@ -1348,12 +1425,14 @@ void CX64RecompilerOps::ANDI()
 
 void CX64RecompilerOps::ORI()
 {
-    if (!g_GameSettings.core32Bit)
+    if (g_GameSettings.core32Bit)
     {
-        CompileInterpreterOp(m_Opcode.rt);
-        return;
+        CompileBinary32(3, m_Opcode.rt, m_Opcode.rs, -1, true, m_Opcode.immediate);
     }
-    CompileBinary32(3, m_Opcode.rt, m_Opcode.rs, -1, true, m_Opcode.immediate);
+    else
+    {
+        CompileLogic64(3, m_Opcode.rt, m_Opcode.rs, -1, true, m_Opcode.immediate);
+    }
     if (g_GameSettings.fastSP && m_Opcode.rt == 29)
     {
         m_RegWorkingSet.ResetRegisterProtection();
@@ -1363,12 +1442,14 @@ void CX64RecompilerOps::ORI()
 
 void CX64RecompilerOps::XORI()
 {
-    if (!g_GameSettings.core32Bit)
+    if (g_GameSettings.core32Bit)
     {
-        CompileInterpreterOp(m_Opcode.rt);
-        return;
+        CompileBinary32(4, m_Opcode.rt, m_Opcode.rs, -1, true, m_Opcode.immediate);
     }
-    CompileBinary32(4, m_Opcode.rt, m_Opcode.rs, -1, true, m_Opcode.immediate);
+    else
+    {
+        CompileLogic64(4, m_Opcode.rt, m_Opcode.rs, -1, true, m_Opcode.immediate);
+    }
     if (g_GameSettings.fastSP && m_Opcode.rt == 29)
     {
         m_RegWorkingSet.ResetRegisterProtection();
@@ -1608,7 +1689,12 @@ void CX64RecompilerOps::SPECIAL_SRA()
     }
     else
     {
-        CompileInterpreterOp(m_Opcode.rd);
+        m_RegWorkingSet.ProtectGPR(m_Opcode.rt);
+        asmjit::x86::Gp Temp = m_RegWorkingSet.Map_TempReg(asmjit::x86::Gpq(), -1, asmjit::RegType::kX86_Gpq);
+        m_Assembler.mov(Temp.r64(), LoadForCompare(m_Opcode.rt, true).r64());
+        m_Assembler.sar(Temp.r64(), (uint8_t)m_Opcode.sa);
+        m_RegWorkingSet.Map_GPR_32bit(m_Opcode.rd, true, -1);
+        m_Assembler.mov(m_RegWorkingSet.GetMipsRegMap(m_Opcode.rd).r32(), Temp.r32());
     }
 }
 
@@ -1618,7 +1704,7 @@ void CX64RecompilerOps::SPECIAL_SLLV()
     {
         return;
     }
-    if (!g_GameSettings.core32Bit || m_RegWorkingSet.IsConst(m_Opcode.rs))
+    if (m_RegWorkingSet.IsConst(m_Opcode.rs))
     {
         CompileInterpreterOp(m_Opcode.rd);
         return;
@@ -1635,7 +1721,7 @@ void CX64RecompilerOps::SPECIAL_SRLV()
     {
         return;
     }
-    if (!g_GameSettings.core32Bit || m_RegWorkingSet.IsConst(m_Opcode.rs))
+    if (m_RegWorkingSet.IsConst(m_Opcode.rs))
     {
         CompileInterpreterOp(m_Opcode.rd);
         return;
@@ -1947,7 +2033,7 @@ void CX64RecompilerOps::SPECIAL_DDIVU()
 void CX64RecompilerOps::SPECIAL_ADD()
 {
     // overflow raises an exception: a 32 bit core compiles the register forms, the interpreter does the rest
-    if (!g_GameSettings.core32Bit || m_Opcode.rd == 0 || m_RegWorkingSet.IsConst(m_Opcode.rs) || m_RegWorkingSet.IsConst(m_Opcode.rt) || m_Opcode.rs == 0 || m_Opcode.rt == 0)
+    if (m_Opcode.rd == 0 || m_RegWorkingSet.IsConst(m_Opcode.rs) || m_RegWorkingSet.IsConst(m_Opcode.rt) || m_Opcode.rs == 0 || m_Opcode.rt == 0)
     {
         CompileInterpreterOp(m_Opcode.rd);
         return;
@@ -1982,11 +2068,6 @@ void CX64RecompilerOps::SPECIAL_ADD()
 
 void CX64RecompilerOps::SPECIAL_ADDU()
 {
-    if (!g_GameSettings.core32Bit)
-    {
-        CompileInterpreterOp(m_Opcode.rd);
-        return;
-    }
     CompileBinary32(0, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
     if (g_GameSettings.fastSP && m_Opcode.rd == 29)
     {
@@ -2002,11 +2083,6 @@ void CX64RecompilerOps::SPECIAL_SUB()
 
 void CX64RecompilerOps::SPECIAL_SUBU()
 {
-    if (!g_GameSettings.core32Bit)
-    {
-        CompileInterpreterOp(m_Opcode.rd);
-        return;
-    }
     CompileBinary32(1, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
     if (g_GameSettings.fastSP && m_Opcode.rd == 29)
     {
@@ -2017,12 +2093,14 @@ void CX64RecompilerOps::SPECIAL_SUBU()
 
 void CX64RecompilerOps::SPECIAL_AND()
 {
-    if (!g_GameSettings.core32Bit)
+    if (g_GameSettings.core32Bit)
     {
-        CompileInterpreterOp(m_Opcode.rd);
-        return;
+        CompileBinary32(2, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
     }
-    CompileBinary32(2, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
+    else
+    {
+        CompileLogic64(2, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
+    }
     if (g_GameSettings.fastSP && m_Opcode.rd == 29)
     {
         m_RegWorkingSet.ResetRegisterProtection();
@@ -2032,12 +2110,14 @@ void CX64RecompilerOps::SPECIAL_AND()
 
 void CX64RecompilerOps::SPECIAL_OR()
 {
-    if (!g_GameSettings.core32Bit)
+    if (g_GameSettings.core32Bit)
     {
-        CompileInterpreterOp(m_Opcode.rd);
-        return;
+        CompileBinary32(3, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
     }
-    CompileBinary32(3, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
+    else
+    {
+        CompileLogic64(3, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
+    }
     if (g_GameSettings.fastSP && m_Opcode.rd == 29)
     {
         m_RegWorkingSet.ResetRegisterProtection();
@@ -2047,12 +2127,14 @@ void CX64RecompilerOps::SPECIAL_OR()
 
 void CX64RecompilerOps::SPECIAL_XOR()
 {
-    if (!g_GameSettings.core32Bit)
+    if (g_GameSettings.core32Bit)
     {
-        CompileInterpreterOp(m_Opcode.rd);
-        return;
+        CompileBinary32(4, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
     }
-    CompileBinary32(4, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
+    else
+    {
+        CompileLogic64(4, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
+    }
     if (g_GameSettings.fastSP && m_Opcode.rd == 29)
     {
         m_RegWorkingSet.ResetRegisterProtection();
@@ -2067,21 +2149,11 @@ void CX64RecompilerOps::SPECIAL_NOR()
 
 void CX64RecompilerOps::SPECIAL_SLT()
 {
-    if (!g_GameSettings.core32Bit)
-    {
-        CompileInterpreterOp(m_Opcode.rd);
-        return;
-    }
     CompileSetLess32(false, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
 }
 
 void CX64RecompilerOps::SPECIAL_SLTU()
 {
-    if (!g_GameSettings.core32Bit)
-    {
-        CompileInterpreterOp(m_Opcode.rd);
-        return;
-    }
     CompileSetLess32(true, m_Opcode.rd, m_Opcode.rs, m_Opcode.rt, false, 0);
 }
 
@@ -3206,8 +3278,8 @@ uint32_t CX64RecompilerOps::WarmEntryOffset(void) const
 }
 
 // ---- loads and stores ----
-// A 32 bit core: the 8, 16 and 32 bit accesses of the usual mapped memory are compiled, everything
-// else (the other sizes, the unaligned operations, a debugger watching the memory, a 64 bit core)
+// The 8, 16 and 32 bit accesses of the usual mapped memory are compiled (with the low 32 bits of the
+// address), everything else (the other sizes, the unaligned operations, a debugger watching the memory)
 // is done by the interpreter's implementation, which also raises every exception.
 
 void CX64RecompilerOps::LB()
@@ -3263,7 +3335,7 @@ void CX64RecompilerOps::SD()
 void CX64RecompilerOps::CompileLoad(int32_t Size, bool SignExtend)
 {
     const int32_t Rt = m_Opcode.rt;
-    if (!g_GameSettings.core32Bit || g_DebugSettings.haveReadBP)
+    if (g_DebugSettings.haveReadBP)
     {
         CompileInterpreterOp(Rt);
         return;
@@ -3410,7 +3482,7 @@ void CX64RecompilerOps::CompileLoad(int32_t Size, bool SignExtend)
 
 void CX64RecompilerOps::CompileStore(int32_t Size)
 {
-    if (!g_GameSettings.core32Bit || g_DebugSettings.haveWriteBP)
+    if (g_DebugSettings.haveWriteBP)
     {
         CompileInterpreterOp(-1);
         return;

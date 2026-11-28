@@ -19,6 +19,7 @@ set(VORTEX_BASE_SOURCES
     Vortex/Icons.cpp
     Vortex/Store.cpp
     Vortex/Language.cpp
+    Vortex/Motion.cpp
 )
 set(VORTEX_SOURCES
     ${VORTEX_BASE_SOURCES}

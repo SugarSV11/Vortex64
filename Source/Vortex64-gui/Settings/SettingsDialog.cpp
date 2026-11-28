@@ -1,3 +1,4 @@
+#include "../Vortex/Motion.h"
 #include "SettingsDialog.h"
 #include <Vortex64-core/N64System/ConfigPause.h>
 #include "../Vortex/Icons.h"
@@ -28,6 +29,21 @@
 
 using Vortex::Icon;
 using Vortex::Tr;
+
+static QString CategoryDescription(const QString & Id)
+{
+    if (Id == "general") return Tr("Idioma y comportamiento de la aplicación.", "Language and behaviour of the application.");
+    if (Id == "directories") return Tr("Dónde están tus juegos, plugins y partidas guardadas.", "Where your games, plugins and saves are.");
+    if (Id == "graphics") return Tr("Plugin de vídeo, pantalla completa y sincronización.", "Video plugin, full screen and synchronization.");
+    if (Id == "audio") return Tr("Plugin de sonido y sus opciones.", "Sound plugin and its options.");
+    if (Id == "input") return Tr("Mandos, teclado y accesorios.", "Controllers, keyboard and accessories.");
+    if (Id == "rsp") return Tr("El procesador de señales de la consola.", "The signal processor of the console.");
+    if (Id == "plugins") return Tr("Los componentes que usa el emulador.", "The components the emulator uses.");
+    if (Id == "shortcuts") return Tr("Atajos de teclado.", "Keyboard shortcuts.");
+    if (Id == "disk" || Id == "game-disk") return Tr("Disquetera 64DD y su BIOS.", "64DD drive and its BIOS.");
+    if (Id == "advanced") return Tr("Opciones para quien sabe lo que cambia.", "Options for those who know what they change.");
+    return QString();
+}
 
 SettingsDialog::SettingsDialog(bool GameSettingsOnly, QWidget * parent) :
     QDialog(parent),
@@ -83,13 +99,24 @@ SettingsDialog::SettingsDialog(bool GameSettingsOnly, QWidget * parent) :
     Vortex::SetRole(Left, "sidebar");
     Left->setAttribute(Qt::WA_StyledBackground, true);
     QVBoxLayout * LeftLayout = new QVBoxLayout(Left);
-    LeftLayout->setContentsMargins(8, 12, 8, 12);
+    LeftLayout->setContentsMargins(10, 18, 10, 12);
+    LeftLayout->setSpacing(10);
+    QLabel * Heading = new QLabel(Tr("AJUSTES", "SETTINGS"), Left);
+    Heading->setContentsMargins(12, 0, 0, 0);
+    Vortex::SetRole(Heading, "kicker");
+    LeftLayout->addWidget(Heading);
     LeftLayout->addWidget(m_Nav);
+    QLabel * Subtitle = new QLabel(this);
+    Subtitle->setObjectName("VxSettingsSubtitle");
+    Subtitle->setWordWrap(true);
+    Vortex::SetRole(Subtitle, "muted");
 
     QVBoxLayout * Right = new QVBoxLayout;
     Right->setContentsMargins(24, 18, 12, 0);
-    Right->setSpacing(10);
+    Right->setSpacing(6);
     Right->addWidget(m_Title);
+    Right->addWidget(Subtitle);
+    Right->addSpacing(10);
     Right->addWidget(m_Stack, 1);
 
     QHBoxLayout * Body = new QHBoxLayout;
@@ -112,11 +139,18 @@ SettingsDialog::SettingsDialog(bool GameSettingsOnly, QWidget * parent) :
         BuildGlobal();
     }
 
-    connect(m_Nav, &QListWidget::currentRowChanged, this, [this](int Row) {
+    connect(m_Nav, &QListWidget::currentRowChanged, this, [this, Subtitle](int Row) {
         if (Row >= 0 && Row < (int)m_Categories.size())
         {
+            if (m_Stack->currentWidget() != m_Categories[Row]->Body)
+            {
+                Vortex::Motion::CrossFade(m_Stack, 180);
+            }
             m_Stack->setCurrentWidget(m_Categories[Row]->Body);
             m_Title->setText(m_Categories[Row]->Title);
+            const QString Text = CategoryDescription(m_Categories[Row]->Id);
+            Subtitle->setText(Text);
+            Subtitle->setVisible(!Text.isEmpty());
             RefreshButtons();
         }
     });

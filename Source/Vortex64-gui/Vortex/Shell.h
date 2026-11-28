@@ -152,6 +152,8 @@ Q_SIGNALS:
 
 protected:
     void keyPressEvent(QKeyEvent * Event) override;
+    bool eventFilter(QObject * Watched, QEvent * Event) override;
+    void paintEvent(QPaintEvent * Event) override;
 
 private:
     void BuildContextMenu(const QString & Path, const QPoint & GlobalPos, bool InRecents);

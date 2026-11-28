@@ -368,7 +368,9 @@ bool QtPluginPage::PendingChange(uint16_t PluginType) const
     {
         if (E->PluginType == PluginType)
         {
-            return E->State.Changed || E->State.Reset;
+            // (State.Changed is not it: it says that a value is stored, which stays so after applying)
+            const std::string Selected = E->Combo->currentData().toString().toStdString();
+            return !Selected.empty() && strcasecmp(Selected.c_str(), g_Settings->LoadStringVal(E->Type).c_str()) != 0;
         }
     }
     return false;
