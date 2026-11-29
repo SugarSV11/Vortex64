@@ -26,6 +26,7 @@ pkg_check_modules(FREETYPE REQUIRED freetype2)
 find_package(PNG REQUIRED)
 find_package(ZLIB REQUIRED)
 find_package(OpenGL REQUIRED)
+find_package(X11 REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 
 # Revision.h of getRevision.sh
@@ -163,6 +164,7 @@ set(GLN64_SOURCES
     DisplayWindow_linux.cpp
     WindowsWGL_sdl.cpp
     GLXSize.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Vortex64-plugin-spec/EmbeddedGLWindow.cpp
 )
 # the settings dialog (Qt)
 set(GLN64_UI_SOURCES
@@ -223,7 +225,7 @@ target_include_directories(GLideN64 PRIVATE
     ${PNG_INCLUDE_DIRS})
 target_link_directories(GLideN64 PRIVATE ${SDL2_LIBRARY_DIRS})
 target_link_libraries(GLideN64 PRIVATE
-    OpenGL::GL ${SDL2_LIBRARIES} ${FREETYPE_LIBRARIES} PNG::PNG ZLIB::ZLIB dl
+    OpenGL::GL X11::X11 ${SDL2_LIBRARIES} ${FREETYPE_LIBRARIES} PNG::PNG ZLIB::ZLIB dl
     Qt6::Core Qt6::Gui Qt6::Widgets Threads::Threads)
 
 # the files that the plugin reads next to it (or in ../share/vortex64/GLideN64)

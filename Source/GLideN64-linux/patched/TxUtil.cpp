@@ -610,9 +610,17 @@ TxMemBuf::TxMemBuf()
 	}
 }
 
+// The instance is a static of getInstance(), made the first time it is used: after the global TextureFilterHandler,
+// so it is destroyed before it at exit (and when the plugin is unloaded). ~TextureFilterHandler -> txfilter_shutdown ->
+// ~TxFilter -> clear() then called shutdown() on this destroyed object: _bufs.clear() on a destroyed vector freed the
+// buffers a second time and glibc ended the emulator (free(): invalid pointer). Vortex64: after the destructor,
+// shutdown() does nothing (a plain bool, which nothing destroys).
+static bool g_txMemBufDestroyed = false;
+
 TxMemBuf::~TxMemBuf()
 {
 	shutdown();
+	g_txMemBufDestroyed = true;
 }
 
 boolean
@@ -647,6 +655,8 @@ TxMemBuf::init(int maxwidth, int maxheight)
 void
 TxMemBuf::shutdown()
 {
+	if (g_txMemBufDestroyed)
+		return;
 	for (int i = 0; i < 2; i++) {
 		if (_tex[i] != nullptr)
 			free(_tex[i]);

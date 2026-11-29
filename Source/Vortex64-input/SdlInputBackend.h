@@ -87,6 +87,9 @@ public:
     std::wstring ControllerDevices(const N64CONTROLLER & Controller);
     bool IsButtonPressed(BUTTON & Button);
     void GetAxis(N64CONTROLLER & Controller, BUTTONS * Keys);
+    // Automatic configuration (see the .cpp): a gamepad that no binding names drives a controller that names none, with
+    // the usual layout of an N64 pad on a modern one. Called after GetAxis, it adds to what the bindings gave.
+    void ApplyAutoPad(uint32_t Port, N64CONTROLLER * Controllers, const bool * Present, uint32_t Count, BUTTONS * Keys);
     void UpdateDeviceData(void);
     // The keyboard and the mouse of the application that hosts the plugin (Vortex64 gives what its window receives): the
     // game runs in a window of Qt, and SDL has no window with the focus there, so its own state of the keyboard and of the
@@ -150,7 +153,10 @@ private:
     void ApplyPumpTimerInterval(void);
     static LRESULT CALLBACK PumpWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+    void ReadAutoPad(const DEVICE_ENTRY & Pad, const N64CONTROLLER & Controller, BUTTONS * Keys);
+
     DEVICE_MAP m_Devices;
+    std::string m_AutoPadName[4]; // (the pad each controller got last, to say it once in the log)
     CriticalSection m_DeviceCS;
     bool m_HotPlugPending = false;
     // set by the SDL event watch (the video plugins empty the queue of events: the watch sees them first)

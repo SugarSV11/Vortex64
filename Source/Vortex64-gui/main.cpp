@@ -55,8 +55,15 @@ int main(int argc, char ** argv)
     // winId() isn't an X11 XID at all. setenv()'s overwrite=0 leaves an
     // explicit caller override (e.g. QT_QPA_PLATFORM=wayland to test that
     // path deliberately) intact.
-    setenv("QT_QPA_PLATFORM", "xcb", 0);
-    setenv("SDL_VIDEODRIVER", "x11", 0);
+    //
+    // Overwritten even when they are set: many systems set SDL_VIDEODRIVER=wayland (or
+    // QT_QPA_PLATFORM=wayland) for every program, and with either one the game cannot be
+    // embedded - the video plugin opened a second window, and a click in it took the focus
+    // from this one, which paused the game. VORTEX_KEEP_VIDEO_ENV=1 keeps the caller's values
+    // (to test those paths on purpose).
+    const bool KeepVideoEnv = getenv("VORTEX_KEEP_VIDEO_ENV") != nullptr && getenv("VORTEX_KEEP_VIDEO_ENV")[0] == '1';
+    setenv("QT_QPA_PLATFORM", "xcb", KeepVideoEnv ? 0 : 1);
+    setenv("SDL_VIDEODRIVER", "x11", KeepVideoEnv ? 0 : 1);
 
     // Qt's xcb platform plugin and the video plugin's SDL2 x11 backend
     // (Vortex64-video/Renderer/OGLglitchmain.cpp, forced via

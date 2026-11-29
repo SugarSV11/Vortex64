@@ -180,7 +180,7 @@ enable_testing()
 set(VORTEX_TEST_TARGETS
     common-test migration-test first-run-test settings-test plugindir-test language-test layout-test
     rombrowser-test mainmenu-test vortex-test present-policy-test plugin-config-test
-    controller-widget-test plugins-test input-capture-test input-ui-test)
+    controller-widget-test plugins-test input-capture-test input-ui-test gamepad-auto-test)
 set(VORTEX_EXISTING_TESTS)
 foreach(VT ${VORTEX_TEST_TARGETS})
     if(TARGET ${VT})

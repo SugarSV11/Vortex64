@@ -168,6 +168,19 @@ target_compile_definitions(input-e2e-test PRIVATE QT_NO_KEYWORDS)
 target_link_libraries(input-e2e-test PRIVATE Common Vortex64-core Qt6::Widgets SDL2 X11 :libXtst.so.6)
 add_dependencies(input-e2e-test Vortex64-input)
 
+# Gamepads without setup: virtual SDL pads (no hardware), Player 1 driven by the automatic configuration.
+add_executable(gamepad-auto-test EXCLUDE_FROM_ALL
+    tests/gamepad_auto_test.cpp
+    ../Vortex64-ui/Settings/UISettings.cpp
+    ../Vortex64-cli/LinuxNotification.cpp
+)
+target_include_directories(gamepad-auto-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)
+set_target_properties(gamepad-auto-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+target_compile_definitions(gamepad-auto-test PRIVATE QT_NO_KEYWORDS)
+target_link_libraries(gamepad-auto-test PRIVATE Common Vortex64-core Qt6::Widgets SDL2)
+add_dependencies(gamepad-auto-test Vortex64-input)
+
 # The input dialog with real X events (XTEST): the click on a row's button, then a key / a click.
 add_executable(input-capture-x11-test EXCLUDE_FROM_ALL
     tests/input_capture_x11_test.cpp

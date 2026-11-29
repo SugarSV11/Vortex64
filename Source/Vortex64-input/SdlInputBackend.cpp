@@ -7,6 +7,10 @@
 #include <cmath>
 #include <cstring>
 #include <set>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
 
 // Match dinput.h device type low bytes used by existing scan routing.
 static const uint32_t kDevTypeKeyboard = 0x13;
@@ -49,9 +53,30 @@ CSdlInput::CSdlInput(HINSTANCE hinst) :
     m_MouseAccumZ(0)
 {
     MakeKeyboardMouseGuids(&m_GuidKeyboard, &m_GuidMouse);
+    // SDL drops the presses of joysticks while it has windows and none of them has the focus of the keyboard. The video
+    // plugins draw through an SDL window that never gets that focus (the focus is the main window's, Qt's), so without
+    // this not one button of a gamepad reached the game. Whether the game takes input without the focus is the
+    // frontend's call (it pauses when its window is left, Settings: pause when inactive).
+    // (with priority over the environment: SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=0 set for other programs must not
+    // take the gamepads away from the game)
+    SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_OVERRIDE);
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) == 0)
     {
         m_SdlInited = true;
+        // SDL knows the layout of most gamepads (its own list, SDL_GAMECONTROLLERCONFIG, Steam); a pad it does not know
+        // is described in <config>/vortex64/gamecontrollerdb.txt (the format of the community list of SDL)
+        {
+            const char * Xdg = getenv("XDG_CONFIG_HOME");
+            const char * Home = getenv("HOME");
+            std::string Db = Xdg != nullptr && Xdg[0] == '/' ? std::string(Xdg) : std::string(Home != nullptr ? Home : "") + "/.config";
+            Db += "/vortex64/gamecontrollerdb.txt";
+            if (FILE * File = fopen(Db.c_str(), "r"))
+            {
+                fclose(File);
+                const int Added = SDL_GameControllerAddMappingsFromFile(Db.c_str());
+                fprintf(stderr, "[Vortex64-input] %s: %d gamepad mappings\n", Db.c_str(), Added);
+            }
+        }
         SDL_GameControllerEventState(SDL_ENABLE);
         SDL_JoystickEventState(SDL_ENABLE);
         for (std::atomic<uint32_t> & Until : m_WheelUntil)
@@ -874,6 +899,233 @@ void CSdlInput::GetAxis(N64CONTROLLER & Controller, BUTTONS * Keys)
     }
     Keys->X_AXIS = (int8_t)(lAxisValueX / N64DIVIDER);
     Keys->Y_AXIS = (int8_t)(lAxisValueY / N64DIVIDER);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Automatic configuration of gamepads
+//
+// A binding names one device by its GUID (the model of the pad): a pad that was never set up in the dialog drove
+// nothing, and neither did another model plugged in later. Here every N64 controller whose bindings name no pad that is
+// connected gets the next connected pad that no binding names, in the order SDL lists them, and the pad is read with the
+// layout of an N64 pad on a modern one. The keyboard (and whatever the bindings give) keeps working at the same time; a
+// pad bound in the dialog is the dialog's alone.
+//
+// Pads SDL knows (Xbox, PlayStation, Switch and most others, see the constructor for the rest) are read by their
+// position on an Xbox-style pad; a pad it does not know by the numbers that cheap USB pads use.
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace
+{
+BUTTON * const * ControllerButtons(N64CONTROLLER & C, size_t & Count)
+{
+    static thread_local BUTTON * List[18];
+    BUTTON * Buttons[] = {&C.U_DPAD, &C.D_DPAD, &C.L_DPAD, &C.R_DPAD, &C.A_BUTTON, &C.B_BUTTON, &C.U_CBUTTON, &C.D_CBUTTON, &C.L_CBUTTON,
+                          &C.R_CBUTTON, &C.START_BUTTON, &C.Z_TRIG, &C.R_TRIG, &C.L_TRIG, &C.U_ANALOG, &C.D_ANALOG, &C.L_ANALOG, &C.R_ANALOG};
+    Count = sizeof(Buttons) / sizeof(Buttons[0]);
+    for (size_t i = 0; i < Count; i++)
+    {
+        List[i] = Buttons[i];
+    }
+    return List;
+}
+
+bool IsJoystickBinding(enum BtnType Type)
+{
+    return Type == BTNTYPE_JOYBUTTON || Type == BTNTYPE_JOYAXE || Type == BTNTYPE_JOYPOV || Type == BTNTYPE_JOYSLIDER;
+}
+
+// an axis of SDL (-32768..32767) as -1..1
+float Unit(Sint16 Value)
+{
+    return Value < 0 ? Value / 32768.0f : Value / 32767.0f;
+}
+} // namespace
+
+void CSdlInput::ApplyAutoPad(uint32_t Port, N64CONTROLLER * Controllers, const bool * Present, uint32_t Count, BUTTONS * Keys)
+{
+    if (Port >= Count || Port >= sizeof(m_AutoPadName) / sizeof(m_AutoPadName[0]) || !Present[Port])
+    {
+        return;
+    }
+    CGuard Guard(m_DeviceCS);
+
+    // the pads the bindings name (connected ones: a bound pad that is not there leaves its controller to the automatic one)
+    std::set<const DEVICE_ENTRY *> Claimed;
+    bool Bound[4] = {false, false, false, false};
+    for (uint32_t c = 0; c < Count && c < 4; c++)
+    {
+        size_t n = 0;
+        BUTTON * const * Buttons = ControllerButtons(Controllers[c], n);
+        for (size_t b = 0; b < n; b++)
+        {
+            const DEVICE_ENTRY * Device = static_cast<const DEVICE_ENTRY *>(Buttons[b]->Device);
+            if (Device != nullptr && IsJoystickBinding(Buttons[b]->BtnType) && (Device->dwDevType & 0xFF) == kDevTypeJoystick)
+            {
+                Claimed.insert(Device);
+                Bound[c] = true;
+            }
+        }
+    }
+    if (Bound[Port])
+    {
+        m_AutoPadName[Port].clear();
+        return;
+    }
+    // the place of this controller among those that take an automatic pad
+    size_t Slot = 0;
+    for (uint32_t c = 0; c < Port; c++)
+    {
+        if (Present[c] && !Bound[c])
+        {
+            Slot++;
+        }
+    }
+    std::vector<const DEVICE_ENTRY *> Free;
+    for (DEVICE_MAP::const_iterator itr = m_Devices.begin(); itr != m_Devices.end(); ++itr)
+    {
+        const DEVICE_ENTRY & Device = itr->second;
+        if ((Device.dwDevType & 0xFF) == kDevTypeJoystick && Device.joystick != nullptr && Claimed.count(&Device) == 0)
+        {
+            Free.push_back(&Device);
+        }
+    }
+    std::sort(Free.begin(), Free.end(), [](const DEVICE_ENTRY * A, const DEVICE_ENTRY * B) { return A->sdlJoystickIndex < B->sdlJoystickIndex; });
+    if (Slot >= Free.size())
+    {
+        m_AutoPadName[Port].clear();
+        return;
+    }
+    const DEVICE_ENTRY & Pad = *Free[Slot];
+    if (m_AutoPadName[Port] != Pad.InstanceName)
+    {
+        m_AutoPadName[Port] = Pad.InstanceName;
+        fprintf(stderr, "[Vortex64-input] controller %u: %s (automatic, %s)\n", Port + 1, Pad.InstanceName.c_str(),
+                Pad.gamecontroller != nullptr ? "known layout" : "generic layout");
+    }
+    ReadAutoPad(Pad, Controllers[Port], Keys);
+}
+
+void CSdlInput::ReadAutoPad(const DEVICE_ENTRY & Pad, const N64CONTROLLER & Controller, BUTTONS * Keys)
+{
+    bool A = false, B = false, Z = false, L = false, R = false, Start = false;
+    bool DUp = false, DDown = false, DLeft = false, DRight = false;
+    float X = 0, Y = 0, CX = 0, CY = 0; // sticks, -1..1, up negative (as SDL)
+
+    if (Pad.gamecontroller != nullptr)
+    {
+        SDL_GameController * Gc = Pad.gamecontroller;
+        auto Button = [Gc](SDL_GameControllerButton Which) { return SDL_GameControllerGetButton(Gc, Which) != 0; };
+        auto Axis = [Gc](SDL_GameControllerAxis Which) { return Unit(SDL_GameControllerGetAxis(Gc, Which)); };
+        // the big buttons: A at the bottom, B at the left (and at the right: the second big button of most pads)
+        A = Button(SDL_CONTROLLER_BUTTON_A);
+        B = Button(SDL_CONTROLLER_BUTTON_X) || Button(SDL_CONTROLLER_BUTTON_B);
+        // Z is the trigger under the N64 pad: the left trigger; L and R the shoulders (and R also the right trigger)
+        Z = Axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 0.3f;
+        L = Button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        R = Button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) || Axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 0.3f;
+        Start = Button(SDL_CONTROLLER_BUTTON_START);
+        DUp = Button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+        DDown = Button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        DLeft = Button(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        DRight = Button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        X = Axis(SDL_CONTROLLER_AXIS_LEFTX);
+        Y = Axis(SDL_CONTROLLER_AXIS_LEFTY);
+        CX = Axis(SDL_CONTROLLER_AXIS_RIGHTX);
+        CY = Axis(SDL_CONTROLLER_AXIS_RIGHTY);
+        // Y (the top button) is C Up as well: games that use one C button often (the camera, the ocarina) have it at hand
+        if (Button(SDL_CONTROLLER_BUTTON_Y))
+        {
+            CY = -1;
+        }
+    }
+    else
+    {
+        // a pad SDL does not know: what most cheap USB pads are (buttons 1-4 the face ones from the top, clockwise; 5-8
+        // L1 R1 L2 R2; 9-10 Select Start; the left stick on axes 0-1, the right one on 2-3, the cross on the hat)
+        SDL_Joystick * Joy = Pad.joystick;
+        const int Buttons = SDL_JoystickNumButtons(Joy);
+        auto Button = [Joy, Buttons](int Which) { return Which >= 0 && Which < Buttons && SDL_JoystickGetButton(Joy, Which) != 0; };
+        const int Axes = SDL_JoystickNumAxes(Joy);
+        // an axis that rests at one end is a trigger, not half of a stick
+        auto StickAxis = [Joy, Axes](int Which) -> float {
+            if (Which >= Axes)
+            {
+                return 0;
+            }
+            Sint16 Rest = 0;
+            if (SDL_JoystickGetAxisInitialState(Joy, Which, &Rest) && (Rest > 16000 || Rest < -16000))
+            {
+                return 0;
+            }
+            return Unit(SDL_JoystickGetAxis(Joy, Which));
+        };
+        if (Buttons >= 10)
+        {
+            A = Button(2);
+            B = Button(3) || Button(1);
+            L = Button(4);
+            R = Button(5) || Button(7);
+            Z = Button(6);
+            Start = Button(9);
+        }
+        else
+        {
+            // few buttons (a retro pad): the first two, the last one is Start
+            A = Button(0);
+            B = Button(1);
+            Z = Button(2);
+            R = Button(3);
+            L = Buttons > 5 && Button(4);
+            Start = Buttons > 4 && Button(Buttons - 1);
+        }
+        X = StickAxis(0);
+        Y = StickAxis(1);
+        CX = StickAxis(2);
+        CY = StickAxis(3);
+        if (SDL_JoystickNumHats(Joy) > 0)
+        {
+            const Uint8 Hat = SDL_JoystickGetHat(Joy, 0);
+            DUp = (Hat & SDL_HAT_UP) != 0;
+            DDown = (Hat & SDL_HAT_DOWN) != 0;
+            DLeft = (Hat & SDL_HAT_LEFT) != 0;
+            DRight = (Hat & SDL_HAT_RIGHT) != 0;
+        }
+    }
+
+    Keys->A_BUTTON |= A;
+    Keys->B_BUTTON |= B;
+    Keys->Z_TRIG |= Z;
+    Keys->L_TRIG |= L;
+    Keys->R_TRIG |= R;
+    Keys->START_BUTTON |= Start;
+    Keys->U_DPAD |= DUp;
+    Keys->D_DPAD |= DDown;
+    Keys->L_DPAD |= DLeft;
+    Keys->R_DPAD |= DRight;
+    // the right stick as the four C buttons (half way)
+    Keys->U_CBUTTON |= CY < -0.5f;
+    Keys->D_CBUTTON |= CY > 0.5f;
+    Keys->L_CBUTTON |= CX < -0.5f;
+    Keys->R_CBUTTON |= CX > 0.5f;
+
+    // the left stick: the dead zone of the controller (round, as GetAxis), then the whole range of the N64 stick; it
+    // replaces what the bindings gave only when it is pushed further
+    const float DeadZone = (Controller.DeadZone > 99 ? 99 : Controller.DeadZone) / 100.0f;
+    const float Magnitude = std::sqrt(X * X + Y * Y);
+    if (Magnitude > DeadZone && Magnitude > 0)
+    {
+        const float Scale = (std::min(Magnitude, 1.0f) - DeadZone) / (1.0f - DeadZone) / Magnitude;
+        const int PadX = (int)std::lround(X * Scale * 127.0f);
+        const int PadY = (int)std::lround(-Y * Scale * 127.0f); // (N64: up is positive)
+        if (std::abs(PadX) > std::abs((int)Keys->X_AXIS))
+        {
+            Keys->X_AXIS = (int8_t)std::max(-127, std::min(127, PadX));
+        }
+        if (std::abs(PadY) > std::abs((int)Keys->Y_AXIS))
+        {
+            Keys->Y_AXIS = (int8_t)std::max(-127, std::min(127, PadY));
+        }
+    }
 }
 
 void CSdlInput::PollHotPlug(void)

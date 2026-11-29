@@ -150,8 +150,16 @@ void CProject64Input::GetKeys(int32_t Control, BUTTONS * Keys)
         Keys->R_TRIG = m_Input->IsButtonPressed(Controller.R_TRIG);
         Keys->L_TRIG = m_Input->IsButtonPressed(Controller.L_TRIG);
         m_Input->GetAxis(Controller, Keys);
+        // a gamepad that was never set up drives the controllers that have none bound (SdlInputBackend.cpp)
+        const uint32_t Count = sizeof(m_Controllers) / sizeof(m_Controllers[0]);
+        bool Present[Count];
+        for (uint32_t i = 0; i < Count; i++)
+        {
+            Present[i] = m_ControlInfo.Controls[i].Present != PRESENT_NONE && m_ControlInfo.Controls[i].Present != PRESENT_MOUSE;
+        }
+        m_Input->ApplyAutoPad((uint32_t)Control, m_Controllers, Present, Count, Keys);
     }
-    
+
 }
 
 void CProject64Input::StartScanDevices(int32_t DisplayCtrlId)

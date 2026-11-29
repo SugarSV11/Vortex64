@@ -57,6 +57,7 @@ add_library(Vortex64-video SHARED
     Renderer/OGLgeometry.cpp
     Renderer/OGLglitchmain.cpp
     Renderer/GLXDrawable.cpp
+    ../Vortex64-plugin-spec/EmbeddedGLWindow.cpp
     Renderer/OGLtextures.cpp
     Renderer/Renderer.cpp
     TextureEnhancer/TxFilterExport.cpp
@@ -90,6 +91,7 @@ find_package(ZLIB REQUIRED)
 # export those legacy ARB aliases, causing a dlopen() failure at runtime.
 set(OpenGL_GL_PREFERENCE LEGACY)
 find_package(OpenGL REQUIRED)
+find_package(X11 REQUIRED) # (EmbeddedGLWindow.cpp: the GL window inside the frontend's one)
 
 target_include_directories(Vortex64-video PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/..
@@ -109,6 +111,7 @@ target_link_libraries(Vortex64-video PRIVATE
     PNG::PNG
     ZLIB::ZLIB
     OpenGL::GL
+    X11::X11
     ${SDL2_LIBRARIES}
 )
 target_link_directories(Vortex64-video PRIVATE ${SDL2_LIBRARY_DIRS})

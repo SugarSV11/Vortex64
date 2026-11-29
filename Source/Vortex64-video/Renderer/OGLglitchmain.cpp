@@ -7,6 +7,7 @@
 
 #include <Vortex64-video/Renderer/Renderer.h>
 #include <Vortex64-plugin-spec/PresentControl.h>
+#include <Vortex64-plugin-spec/EmbeddedGLWindow.h>
 static unsigned g_present_context_generation = 0; // counts the contexts made (the address of a deleted context can be given again)
 #include <Vortex64-video/Gfx_1.3.h>
 
@@ -476,7 +477,36 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
     // XGetWindowAttributes()+XGetVisualInfo() and creates a GLX context
     // matching that visual directly, so no FBConfig/visual selection on
     // our side is needed.
+    //
+    // First choice: an OpenGL window of SDL's own inside the frontend's one (EmbeddedGLWindow.h). With a
+    // profile (Compatibility here) SDL picks the GLXFBConfig of the context without looking at the visual
+    // of a foreign window; on NVIDIA/Intel that visual is often another one and the context cannot be made
+    // current in it, which is what sent the game to a separate window. A window that SDL creates has the
+    // visual of that GLXFBConfig, on every driver. The foreign window below stays as the next try.
     if (gfx.hWnd != nullptr)
+    {
+        g_sdl_window = PJ64Embed::Create(gfx.hWnd);
+        if (g_sdl_window != nullptr)
+        {
+            g_sdl_context = SDL_GL_CreateContext(g_sdl_window);
+            if (g_sdl_context != nullptr && SDL_GL_MakeCurrent(g_sdl_window, g_sdl_context) == 0)
+            {
+                g_sdl_window_is_foreign = true;
+            }
+            else
+            {
+                fprintf(stderr, "[Project64 Video] OpenGL in the embedded child window failed: %s\n", SDL_GetError());
+                if (g_sdl_context != nullptr)
+                {
+                    SDL_GL_DeleteContext(g_sdl_context);
+                    g_sdl_context = nullptr;
+                }
+                PJ64Embed::Destroy(g_sdl_window);
+                g_sdl_window = nullptr;
+            }
+        }
+    }
+    if (gfx.hWnd != nullptr && g_sdl_window == nullptr)
     {
         SDL_SetHint(SDL_HINT_VIDEO_FOREIGN_WINDOW_OPENGL, "1");
         g_sdl_window = SDL_CreateWindowFrom(gfx.hWnd);
@@ -964,7 +994,7 @@ bool gfxSstWinClose()
     }
     if (g_sdl_window != nullptr)
     {
-        SDL_DestroyWindow(g_sdl_window);
+        PJ64Embed::Destroy(g_sdl_window);
         g_sdl_window = nullptr;
     }
     g_sdl_window_is_foreign = false;
@@ -1754,6 +1784,7 @@ void gfxBufferSwap(uint32_t swap_interval)
         // The game is drawn 1:1 in the lower left g_width x g_height of the drawable. When the window
         // has another size (full screen, a resized window) that block is scaled to the window,
         // with the aspect ratio of the game, just before the buffers are swapped.
+        PJ64Embed::Follow(g_sdl_window); // (the embedded window takes the size of the frontend's one)
         int drawableWidth = 0;
         int drawableHeight = 0;
         if (!PJ64_GLXDrawableSize(drawableWidth, drawableHeight))

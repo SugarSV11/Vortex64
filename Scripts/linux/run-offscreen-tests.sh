@@ -88,6 +88,7 @@ if [ -x "$BUILD/bin/txcache-test" ] && [ -x "$BUILD/bin/txcache-original-test" ]
     if ASAN_OPTIONS=detect_leaks=0 timeout -s KILL 600 "$BUILD/bin/txcache-original-test" >/dev/null 2>&1; then echo "txcache-original: the test did not see the fault"; RC=1; else echo "txcache-original: fails as it must"; fi
 fi
 run plugins "$BUILD/bin/plugins-test"
+run gamepad-auto "$BUILD/bin/gamepad-auto-test"
 run common "$BUILD/bin/common-test"
 # the folders of Vortex64 and the copy from those of Project64 (temporary directories only)
 run migration "$BUILD/bin/migration-test"
