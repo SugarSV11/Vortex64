@@ -5,6 +5,7 @@
 #include "LibraryModel.h"
 #include "Sidebar.h"
 
+#include <QPixmap>
 #include <QWidget>
 
 class QLineEdit;
@@ -154,6 +155,7 @@ protected:
     void keyPressEvent(QKeyEvent * Event) override;
     bool eventFilter(QObject * Watched, QEvent * Event) override;
     void paintEvent(QPaintEvent * Event) override;
+    void changeEvent(QEvent * Event) override;
 
 private:
     void BuildContextMenu(const QString & Path, const QPoint & GlobalPos, bool InRecents);
@@ -175,5 +177,6 @@ private:
     BrowsePage * m_Library, * m_Recent, * m_Favorites;
     DisksPage * m_Disks;
     QtRomBrowser * m_Source;
+    QPixmap m_Background;
 };
 } // namespace Vortex

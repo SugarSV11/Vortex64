@@ -20,6 +20,8 @@
 #include <QShortcut>
 #include <QStackedLayout>
 #include <QTimerEvent>
+#include <QEasingCurve>
+#include <algorithm>
 #include <QVBoxLayout>
 
 namespace Vortex
@@ -73,8 +75,25 @@ void CardDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, cons
     P->setRenderHint(QPainter::Antialiasing);
     P->setRenderHint(QPainter::SmoothPixmapTransform);
     const Tokens & K = T();
-    const QRect Card = Option.rect.adjusted(3, 3, -3, -3);
     const GameGrid * Grid = qobject_cast<const GameGrid *>(parent());
+    // the entrance: the card rises into place while it appears, a little bigger than it ends
+    const double In = Grid != nullptr ? Grid->IntroAmount(Index.row()) : 1.0;
+    if (In <= 0.0)
+    {
+        P->restore();
+        return;
+    }
+    if (In < 1.0)
+    {
+        P->setOpacity(In);
+        const QPointF Middle = QRectF(Option.rect).center();
+        P->translate(0, 18.0 * (1.0 - In));
+        P->translate(Middle);
+        const double Zoom = 0.94 + 0.06 * In;
+        P->scale(Zoom, Zoom);
+        P->translate(-Middle);
+    }
+    const QRect Card = Option.rect.adjusted(3, 3, -3, -3);
     const bool HoverState = Option.state & QStyle::State_MouseOver;
     const bool SelectedState = Option.state & QStyle::State_Selected;
     const double H = Grid != nullptr ? Grid->HoverAmount(Index.row()) : (HoverState ? 1.0 : 0.0);
@@ -195,7 +214,7 @@ void CardDelegate::paint(QPainter * P, const QStyleOptionViewItem & Option, cons
     // the empty star only where it can be used, so that the favourites stand out
     if (Favorite || H > 0.05 || SelectedState)
     {
-        P->setOpacity(Favorite || SelectedState ? 1.0 : H);
+        P->setOpacity((Favorite || SelectedState ? 1.0 : H) * In);
         PaintStar(P, StarRect(Card), Favorite, HoverState);
     }
     P->restore();
@@ -361,17 +380,15 @@ void GameGrid::mouseMoveEvent(QMouseEvent * Event)
 {
     QListView::mouseMoveEvent(Event);
     const QModelIndex Index = indexAt(Event->position().toPoint());
-    bool OnStar = false;
-    if (Index.isValid())
+    const int Row = Index.isValid() ? Index.row() : -1;
+    if (Row != m_HoverRow)
     {
-        const QRect Card = visualRect(Index).adjusted(3, 3, -3, -3);
-        OnStar = CardDelegate::StarRect(Card).adjusted(-4, -4, 4, 4).contains(Event->position().toPoint());
-    }
-    viewport()->setCursor(Index.isValid() ? Qt::PointingHandCursor : Qt::ArrowCursor);
-    Q_UNUSED(OnStar);
-    if (Index.row() != m_HoverRow)
-    {
-        m_HoverRow = Index.isValid() ? Index.row() : -1;
+        // (the cursor changes only when the pointer goes onto or off a card, not on every move)
+        if ((Row < 0) != (m_HoverRow < 0))
+        {
+            viewport()->setCursor(Row >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        }
+        m_HoverRow = Row;
         Kick();
     }
 }
@@ -379,8 +396,59 @@ void GameGrid::mouseMoveEvent(QMouseEvent * Event)
 void GameGrid::leaveEvent(QEvent * Event)
 {
     QListView::leaveEvent(Event);
+    if (m_HoverRow >= 0)
+    {
+        viewport()->setCursor(Qt::ArrowCursor);
+    }
     m_HoverRow = -1;
     Kick();
+}
+
+void GameGrid::showEvent(QShowEvent * Event)
+{
+    QListView::showEvent(Event);
+    Intro();
+}
+
+void GameGrid::Intro()
+{
+    if (!Motion::Enabled() || !isVisible() || model() == nullptr || model()->rowCount() == 0)
+    {
+        m_Introducing = false;
+        return;
+    }
+    const QModelIndex First = indexAt(QPoint(gridSize().width() / 2, gridSize().height() / 2));
+    m_IntroFirst = First.isValid() ? First.row() : 0;
+    m_IntroClock.start();
+    m_Introducing = true;
+    viewport()->update();
+    Kick();
+}
+
+// 0..1 for each card: a short delay per place in the view, then a quick rise
+double GameGrid::IntroAmount(int Row) const
+{
+    if (!m_Introducing)
+    {
+        return 1.0;
+    }
+    const int Place = Row - m_IntroFirst;
+    if (Place < 0)
+    {
+        return 1.0;
+    }
+    const double Delay = std::min(Place, 18) * 28.0;
+    const double T = (m_IntroClock.elapsed() - Delay) / 320.0;
+    if (T <= 0.0)
+    {
+        return 0.0;
+    }
+    if (T >= 1.0)
+    {
+        return 1.0;
+    }
+    static const QEasingCurve Curve(QEasingCurve::OutCubic);
+    return Curve.valueForProgress(T);
 }
 
 void GameGrid::Kick()
@@ -447,6 +515,18 @@ void GameGrid::Step()
     };
     Advance(m_Hover, m_HoverRow, 0.24);
     Advance(m_Select, Current, 0.2);
+    if (m_Introducing)
+    {
+        if (m_IntroClock.elapsed() > 18 * 28 + 340)
+        {
+            m_Introducing = false;
+        }
+        else
+        {
+            Moving = true;
+        }
+        viewport()->update();
+    }
     if (!Moving && m_Timer != 0)
     {
         killTimer(m_Timer);

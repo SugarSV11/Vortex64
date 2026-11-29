@@ -253,6 +253,12 @@ private:
     // implementation of the opcode: every MIPS register is written back first, the exceptions the
     // interpreter raises end the block like a compiled exception (see CompileInterpreterOp)
     void CompileInterpreterOp(int32_t DestReg);
+    // An operation of the FPU on its own registers (COP1 S/D/W/L): the interpreter's handler is called directly and
+    // the integer registers stay mapped (the operation neither reads nor writes them)
+    void CompileFpuInterpreterOp();
+    // The same for the loads, stores and moves of the FPU: only the integer registers the operation reads (Read1)
+    // or writes (Written) are given back to memory, the others stay mapped. -1: none
+    void CompileFpuInterpreterOp(int32_t Read1, int32_t Written);
     // Leaves the block to run the opcode at the compile PC (a branch) and its delay slot in the
     // interpreter (a branch in the last word of a page, a branch in a delay slot)
     void OverflowDelaySlot(bool TestTimer);

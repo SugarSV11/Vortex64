@@ -6,6 +6,11 @@
 
 #include <QButtonGroup>
 #include <QEnterEvent>
+#include <QEasingCurve>
+#include <QFocusEvent>
+#include <QMouseEvent>
+#include <QPainterPath>
+#include <algorithm>
 #include <QStyle>
 #include <QLabel>
 #include <QPainter>
@@ -32,6 +37,10 @@ public:
             m_Hover = V.toDouble();
             update();
         });
+        QObject::connect(&m_Spring, &QVariantAnimation::valueChanged, this, [this](const QVariant & V) {
+            m_Press = V.toDouble();
+            update();
+        });
     }
     QSize sizeHint() const override
     {
@@ -49,6 +58,30 @@ protected:
         QPushButton::leaveEvent(Event);
         FadeTo(0.0);
     }
+    void mousePressEvent(QMouseEvent * Event) override
+    {
+        QPushButton::mousePressEvent(Event);
+        m_Ripple.Start(this, Event->position());
+        PressTo(1.0);
+    }
+    void mouseReleaseEvent(QMouseEvent * Event) override
+    {
+        QPushButton::mouseReleaseEvent(Event);
+        PressTo(0.0);
+    }
+    // the ring of the focus is for the keyboard: a click leaves none behind
+    void focusInEvent(QFocusEvent * Event) override
+    {
+        QPushButton::focusInEvent(Event);
+        m_KeyFocus = Event->reason() == Qt::TabFocusReason || Event->reason() == Qt::BacktabFocusReason || Event->reason() == Qt::ShortcutFocusReason;
+        update();
+    }
+    void focusOutEvent(QFocusEvent * Event) override
+    {
+        QPushButton::focusOutEvent(Event);
+        m_KeyFocus = false;
+        update();
+    }
     void paintEvent(QPaintEvent *) override
     {
         const Tokens & K = T();
@@ -63,17 +96,27 @@ protected:
             P.setBrush(C);
             P.drawRoundedRect(R, K.CornerRadius, K.CornerRadius);
         }
-        if (hasFocus() && !isChecked())
+        QPainterPath Shape;
+        Shape.addRoundedRect(R, K.CornerRadius, K.CornerRadius);
+        QColor Wave = K.Accent.lighter(130);
+        Wave.setAlphaF(0.30);
+        m_Ripple.Paint(P, Shape, Wave);
+        if (hasFocus() && m_KeyFocus && !isChecked())
         {
             P.setPen(QPen(K.Accent, 1));
             P.setBrush(Qt::NoBrush);
             P.drawRoundedRect(R, K.CornerRadius, K.CornerRadius);
         }
         const double Light = isChecked() ? 1.0 : 0.62 + 0.38 * m_Hover;
-        // the icon rises a pixel or two under the pointer
-        const int Lift = int(2 * m_Hover);
+        // the icon rises a pixel or two under the pointer and gives a little under the finger
+        const double Lift = 2.0 * m_Hover;
+        const double Scale = 1.0 - 0.14 * m_Press;
         P.setOpacity(Light);
-        icon().paint(&P, QRect(width() / 2 - 11, 9 - Lift, 22, 22));
+        P.save();
+        P.translate(width() / 2.0, 20.0 - Lift);
+        P.scale(Scale, Scale);
+        icon().paint(&P, QRect(-11, -11, 22, 22));
+        P.restore();
         QFont Font = font();
         Font.setPixelSize(11);
         Font.setWeight(isChecked() ? QFont::DemiBold : QFont::Normal);
@@ -97,8 +140,26 @@ private:
         m_Fade.setEndValue(Goal);
         m_Fade.start();
     }
+    // down: quick; up: a springy return
+    void PressTo(double Goal)
+    {
+        if (!Motion::Enabled())
+        {
+            return;
+        }
+        m_Spring.stop();
+        m_Spring.setDuration(Goal > 0.5 ? 90 : 420);
+        m_Spring.setEasingCurve(Goal > 0.5 ? QEasingCurve::OutQuad : QEasingCurve::OutElastic);
+        m_Spring.setStartValue(m_Press);
+        m_Spring.setEndValue(Goal);
+        m_Spring.start();
+    }
     QVariantAnimation m_Fade;
+    QVariantAnimation m_Spring;
+    Motion::Ripple m_Ripple;
     double m_Hover = 0.0;
+    double m_Press = 0.0;
+    bool m_KeyFocus = false;
 };
 } // namespace
 
@@ -216,7 +277,8 @@ void Sidebar::SetCurrent(const QString & Page)
     MoveIndicator(true);
 }
 
-// The pill goes to the button of the current page: it slides there with a little overshoot
+// The pill goes to the button of the current page like a drop: the edge in front leaves first and the one
+// behind follows, so it stretches on the way and settles with a small bounce
 void Sidebar::MoveIndicator(bool Animated)
 {
     QPushButton * B = Button(Current());
@@ -238,16 +300,30 @@ void Sidebar::MoveIndicator(bool Animated)
     if (m_Slide == nullptr)
     {
         m_Slide = new QVariantAnimation(this);
-        m_Slide->setDuration(340);
-        m_Slide->setEasingCurve(QEasingCurve::OutBack);
+        m_Slide->setDuration(460);
+        m_Slide->setStartValue(0.0);
+        m_Slide->setEndValue(1.0);
         connect(m_Slide, &QVariantAnimation::valueChanged, this, [this](const QVariant & V) {
-            m_Indicator = V.toRectF();
+            const double T = V.toDouble();
+            const bool Down = m_SlideTo.top() >= m_SlideFrom.top();
+            static const QEasingCurve Lead(QEasingCurve::OutCubic);
+            static const QEasingCurve Trail(QEasingCurve::OutBack);
+            const double Front = Lead.valueForProgress(std::min(1.0, T / 0.62));
+            const double Back = Trail.valueForProgress(std::max(0.0, (T - 0.16) / 0.84));
+            const double TopT = Down ? Back : Front;
+            const double BottomT = Down ? Front : Back;
+            const double Top = m_SlideFrom.top() + (m_SlideTo.top() - m_SlideFrom.top()) * TopT;
+            const double Bottom = m_SlideFrom.bottom() + (m_SlideTo.bottom() - m_SlideFrom.bottom()) * BottomT;
+            // narrower while it is stretched, like a drop
+            const double Stretch = std::max(0.0, (Bottom - Top) / m_SlideTo.height() - 1.0);
+            const double Inset = std::min(4.0, Stretch * 6.0);
+            m_Indicator = QRectF(m_SlideTo.left() + Inset, std::min(Top, Bottom - 4), m_SlideTo.width() - 2 * Inset, std::max(4.0, Bottom - Top));
             update();
         });
     }
     m_Slide->stop();
-    m_Slide->setStartValue(m_Indicator);
-    m_Slide->setEndValue(Goal);
+    m_SlideFrom = m_Indicator;
+    m_SlideTo = Goal;
     m_Slide->start();
 }
 

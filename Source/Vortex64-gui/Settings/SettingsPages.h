@@ -100,6 +100,7 @@ private:
     void AddPlugins(QComboBox * Combo, QPushButton * About, SettingID Type, uint16_t PluginType);
     void UpdateAboutButton(const Entry & E);
     void ShowAbout(const Entry & E);
+    static bool IsOwnPlugin(const CPluginList::PLUGIN & Plugin);
 
     bool m_GameMode;
     CPluginList m_PluginList;

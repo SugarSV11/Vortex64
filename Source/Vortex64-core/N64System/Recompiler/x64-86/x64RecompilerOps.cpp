@@ -77,6 +77,80 @@ void CX64RecompilerOps::CompileInterpreterOp(int32_t DestReg)
     }
 }
 
+void CX64RecompilerOps::CompileFpuInterpreterOp()
+{
+    CompileFpuInterpreterOp(-1, -1);
+}
+
+void CX64RecompilerOps::CompileFpuInterpreterOp(int32_t Read1, int32_t Written)
+{
+    R4300iOp & Ops = g_System->m_OpCodes;
+    R4300iOp::Func Handler = nullptr;
+    if (m_Opcode.op == R4300i_CP1)
+    {
+        switch (m_Opcode.fmt)
+        {
+        case R4300i_COP1_S: Handler = Ops.Jump_CoP1_S[m_Opcode.funct]; break;
+        case R4300i_COP1_D: Handler = Ops.Jump_CoP1_D[m_Opcode.funct]; break;
+        case R4300i_COP1_W: Handler = Ops.Jump_CoP1_W[m_Opcode.funct]; break;
+        case R4300i_COP1_L: Handler = Ops.Jump_CoP1_L[m_Opcode.funct]; break;
+        case R4300i_COP1_MF:
+        case R4300i_COP1_DMF:
+        case R4300i_COP1_CF:
+        case R4300i_COP1_MT:
+        case R4300i_COP1_DMT:
+        case R4300i_COP1_CT: Handler = Ops.Jump_CoP1[m_Opcode.fmt]; break;
+        }
+    }
+    else if (m_Opcode.op == R4300i_LWC1 || m_Opcode.op == R4300i_LDC1 || m_Opcode.op == R4300i_SWC1 || m_Opcode.op == R4300i_SDC1)
+    {
+        Handler = Ops.Jump_Opcode[m_Opcode.op];
+    }
+    // the general way: with the debugger (it reads the registers from memory when a memory breakpoint stops the
+    // game), for $zero (the interpreter writes it and the general way clears it again) and for $sp (fast stack)
+    if (Handler == nullptr || g_DebugSettings.haveDebugger || Written == 0 || (g_GameSettings.fastSP && Written == 29))
+    {
+        CompileInterpreterOp(Written);
+        return;
+    }
+    m_CodeBlock.Log("      // fpu (interpreter): %s", m_Instruction.NameAndParam().c_str());
+    const bool InDelaySlot = m_PipelineStage != PIPELINE_STAGE_NORMAL;
+
+    // the interpreter reads the register in memory; the one it writes keeps its old value there if the
+    // operation raises an exception
+    if (Read1 > 0)
+    {
+        m_RegWorkingSet.UnMap_GPR(Read1, true);
+    }
+    if (Written > 0 && Written != Read1)
+    {
+        m_RegWorkingSet.UnMap_GPR(Written, true);
+    }
+
+    // what an exception needs (its EPC, the cause in a delay slot) and the operands of the handler
+    m_Assembler.MoveConstToVariable(&g_Reg->m_PROGRAM_COUNTER, "PROGRAM_COUNTER", m_CompilePC);
+    m_Assembler.MoveConstToVariable(&Ops.m_Opcode.Value, "R4300iOp::m_Opcode.Value", m_Opcode.Value);
+    if (InDelaySlot)
+    {
+        m_Assembler.MoveConstToVariable(&g_System->m_PipelineStage, "g_System->m_PipelineStage", PIPELINE_STAGE_JUMP);
+    }
+    m_Assembler.MoveConstToVariable(&g_System->m_JumpToLocation, "System->m_JumpToLocation", 0);
+
+    m_RegWorkingSet.BeforeCallDirect();
+    m_Assembler.sub(asmjit::x86::rsp, 32);
+    m_Assembler.CallThis(&Ops, MemberFuncAddress(Handler), "R4300iOp::COP1 handler");
+    m_Assembler.add(asmjit::x86::rsp, 32);
+    m_RegWorkingSet.AfterCallDirect();
+
+    // (an exception leaves with the registers as they are mapped: the exit writes them back)
+    m_Assembler.CmpConstToVariable(&g_System->m_JumpToLocation, "System->m_JumpToLocation", 0);
+    CompileExit(m_CompilePC, (uint32_t)-1, m_RegWorkingSet.WithAddedCycles(g_GameSettings.countPerOp), ExitReason_Exception, &CX64Ops::JneLabel);
+    if (InDelaySlot)
+    {
+        m_Assembler.MoveConstToVariable(&g_System->m_PipelineStage, "g_System->m_PipelineStage", PIPELINE_STAGE_NORMAL);
+    }
+}
+
 // ---- the integer operations of a 32 bit core ----
 // Every register holds a sign extended 32 bit value (written back that way), so the operations
 // work on the low 32 bits. Where the result is a sign extended 32 bit value a 64 bit core does the
@@ -1598,12 +1672,12 @@ void CX64RecompilerOps::LL()
 
 void CX64RecompilerOps::LWC1()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp(m_Opcode.base, -1);
 }
 
 void CX64RecompilerOps::LDC1()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp(m_Opcode.base, -1);
 }
 
 void CX64RecompilerOps::SC()
@@ -1613,12 +1687,12 @@ void CX64RecompilerOps::SC()
 
 void CX64RecompilerOps::SWC1()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp(m_Opcode.base, -1);
 }
 
 void CX64RecompilerOps::SDC1()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp(m_Opcode.base, -1);
 }
 
 void CX64RecompilerOps::SPECIAL_SLL()
@@ -2315,27 +2389,27 @@ void CX64RecompilerOps::COP0_CO_ERET()
 
 void CX64RecompilerOps::COP1_MF()
 {
-    CompileInterpreterOp(m_Opcode.rt);
+    CompileFpuInterpreterOp(-1, m_Opcode.rt);
 }
 
 void CX64RecompilerOps::COP1_DMF()
 {
-    CompileInterpreterOp(m_Opcode.rt);
+    CompileFpuInterpreterOp(-1, m_Opcode.rt);
 }
 
 void CX64RecompilerOps::COP1_CF()
 {
-    CompileInterpreterOp(m_Opcode.rt);
+    CompileFpuInterpreterOp(-1, m_Opcode.rt);
 }
 
 void CX64RecompilerOps::COP1_MT()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp(m_Opcode.rt, -1);
 }
 
 void CX64RecompilerOps::COP1_DMT()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp(m_Opcode.rt, -1);
 }
 
 void CX64RecompilerOps::COP1_CT()
@@ -2346,222 +2420,222 @@ void CX64RecompilerOps::COP1_CT()
 
 void CX64RecompilerOps::COP1_S_ADD()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_SUB()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_MUL()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_DIV()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_ABS()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_NEG()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_SQRT()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_MOV()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_ROUND_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_TRUNC_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_CEIL_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_FLOOR_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_ROUND_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_TRUNC_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_CEIL_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_FLOOR_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_CVT_D()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_CVT_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_CVT_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_S_CMP()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_ADD()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_SUB()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_MUL()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_DIV()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_ABS()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_NEG()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_SQRT()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_MOV()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_ROUND_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_TRUNC_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_CEIL_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_FLOOR_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_ROUND_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_TRUNC_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_CEIL_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_FLOOR_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_CVT_S()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_CVT_W()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_CVT_L()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_D_CMP()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_W_CVT_S()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_W_CVT_D()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_L_CVT_S()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::COP1_L_CVT_D()
 {
-    CompileInterpreterOp(-1);
+    CompileFpuInterpreterOp();
 }
 
 void CX64RecompilerOps::UnknownOpcode()

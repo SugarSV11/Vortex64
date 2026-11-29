@@ -43,5 +43,6 @@ private:
     QHash<QString, QPixmap> m_Cache;
     QSet<QString> m_Pending;
     QSet<QString> m_Failed;
+    QHash<QString, QString> m_Files; // ROM path -> its cover file ("" none), see Cover()
 };
 } // namespace Vortex

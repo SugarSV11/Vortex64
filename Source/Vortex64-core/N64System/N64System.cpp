@@ -2349,9 +2349,45 @@ void CN64System::DelayedRelativeJump(uint64_t RelativeLocation)
     }
 }
 
+// VORTEX_BENCH=1: measuring tool. The speed limiter is off and, once a second, stderr gets the frames (VI) done and the
+// CPU time of the emulation thread and of the whole process: "bench t=<s> vi=<total> vis=<VI/s> emu_cpu=<s> proc_cpu=<s>"
+static bool BenchMode()
+{
+    static const bool On = getenv("VORTEX_BENCH") != nullptr;
+    return On;
+}
+
+static void BenchTick()
+{
+    static timespec Start = {0, 0};
+    static double LastReport = 0.0;
+    static uint64_t Frames = 0, LastFrames = 0;
+    timespec Now, Thread, Process;
+    clock_gettime(CLOCK_MONOTONIC, &Now);
+    if (Start.tv_sec == 0 && Start.tv_nsec == 0)
+    {
+        Start = Now;
+    }
+    Frames++;
+    const double Elapsed = (Now.tv_sec - Start.tv_sec) + (Now.tv_nsec - Start.tv_nsec) / 1e9;
+    if (Elapsed - LastReport >= 1.0)
+    {
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &Thread);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &Process);
+        fprintf(stderr, "bench t=%.2f vi=%llu vis=%.1f emu_cpu=%.3f proc_cpu=%.3f\n", Elapsed, (unsigned long long)Frames,
+                (Frames - LastFrames) / (Elapsed - LastReport), Thread.tv_sec + Thread.tv_nsec / 1e9, Process.tv_sec + Process.tv_nsec / 1e9);
+        LastReport = Elapsed;
+        LastFrames = Frames;
+    }
+}
+
 void CN64System::RefreshScreen()
 {
     m_ViCount.fetch_add(1, std::memory_order_relaxed);
+    if (BenchMode())
+    {
+        BenchTick();
+    }
     PROFILE_TIMERS CPU_UsageAddr = Timer_None /*, ProfilingAddr = Timer_None*/;
     uint32_t VI_INTR_TIME = 500000;
 
@@ -2404,7 +2440,7 @@ void CN64System::RefreshScreen()
     WriteTrace(TraceVideoPlugin, TraceDebug, "UpdateScreen done");
     g_MMU->VideoInterface().UpdateFieldSerration((m_Reg.VI_STATUS_REG & 0x40) != 0);
 
-    if ((g_SystemSettings.basicMode || g_SystemSettings.limitFps) && (!g_GameSettings.syncToAudio || !g_GameSettings.fullSpeed))
+    if ((g_SystemSettings.basicMode || g_SystemSettings.limitFps) && (!g_GameSettings.syncToAudio || !g_GameSettings.fullSpeed) && !BenchMode())
     {
         if (g_SystemSettings.showCpuPer)
         {

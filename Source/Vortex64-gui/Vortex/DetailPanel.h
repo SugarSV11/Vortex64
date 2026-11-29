@@ -6,6 +6,7 @@
 
 class QLabel;
 class QPushButton;
+class QPainter;
 
 namespace Vortex
 {
@@ -31,11 +32,14 @@ Q_SIGNALS:
 
 protected:
     void paintEvent(QPaintEvent * Event) override;
+    void changeEvent(QEvent * Event) override;
 
 private:
+    void PaintBanner(QPainter & P);
     LibraryModel * m_Model;
     QString m_Path;
     QPixmap m_Backdrop;
+    QPixmap m_Painted; // the banner as it is drawn (PaintBanner), made again for another game or size
     QLabel * m_Kicker, * m_Thumb, * m_Name, * m_Region, * m_Size, * m_Format, * m_Last, * m_Played;
     QPushButton * m_Start;
 };

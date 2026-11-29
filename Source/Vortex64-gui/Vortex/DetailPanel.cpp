@@ -9,12 +9,15 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QEnterEvent>
+#include <QFocusEvent>
+#include <QMouseEvent>
 #include <QGraphicsDropShadowEffect>
 #include <QLinearGradient>
 #include <QVariantAnimation>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QPaintEvent>
 #include <QResizeEvent>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -63,6 +66,10 @@ public:
             m_Hover = V.toDouble();
             update();
         });
+        QObject::connect(&m_Spring, &QVariantAnimation::valueChanged, this, [this](const QVariant & V) {
+            m_Press = V.toDouble();
+            update();
+        });
     }
     QSize sizeHint() const override
     {
@@ -88,12 +95,37 @@ protected:
         QPushButton::leaveEvent(Event);
         GlowTo(0.0);
     }
+    void mousePressEvent(QMouseEvent * Event) override
+    {
+        QPushButton::mousePressEvent(Event);
+        m_Ripple.Start(this, Event->position());
+        SpringTo(1.0);
+    }
+    void mouseReleaseEvent(QMouseEvent * Event) override
+    {
+        QPushButton::mouseReleaseEvent(Event);
+        SpringTo(0.0);
+    }
+    void focusInEvent(QFocusEvent * Event) override
+    {
+        QPushButton::focusInEvent(Event);
+        m_KeyFocus = Event->reason() == Qt::TabFocusReason || Event->reason() == Qt::BacktabFocusReason || Event->reason() == Qt::ShortcutFocusReason;
+        update();
+    }
+    void focusOutEvent(QFocusEvent * Event) override
+    {
+        QPushButton::focusOutEvent(Event);
+        m_KeyFocus = false;
+        update();
+    }
     void paintEvent(QPaintEvent *) override
     {
         const Tokens & K = T();
         QPainter P(this);
         P.setRenderHint(QPainter::Antialiasing);
-        const QRectF Pill = QRectF(rect()).adjusted(Margin, Margin, -Margin, -Margin).translated(0, isDown() ? 1 : 0);
+        // pressed, the pill sinks a little and shrinks; it comes back with a spring
+        const double Shrink = 3.0 * m_Press;
+        const QRectF Pill = QRectF(rect()).adjusted(Margin + Shrink, Margin + Shrink * 0.6, -Margin - Shrink, -Margin - Shrink * 0.6).translated(0, m_Press);
         const double R = Pill.height() / 2;
         if (!isEnabled())
         {
@@ -108,8 +140,9 @@ protected:
             for (int Layer = 5; Layer >= 1; Layer--)
             {
                 QColor Halo = K.Accent;
-                Halo.setAlphaF((0.035 + 0.05 * m_Hover) * (6 - Layer) / 5.0 * 1.6);
-                const double Spread = Layer * (1.2 + 0.8 * m_Hover);
+                const double Light = m_Hover;
+                Halo.setAlphaF((0.035 + 0.05 * Light) * (6 - Layer) / 5.0 * 1.6);
+                const double Spread = Layer * (1.2 + 0.8 * Light);
                 P.setPen(Qt::NoPen);
                 P.setBrush(Halo);
                 P.drawRoundedRect(Pill.adjusted(-Spread, -Spread + 2, Spread, Spread + 2), R + Spread, R + Spread);
@@ -127,9 +160,12 @@ protected:
             P.setPen(Qt::NoPen);
             P.setBrush(Shine);
             P.drawRoundedRect(Pill.adjusted(1, 1, -1, -1), R - 1, R - 1);
+            QPainterPath Shape;
+            Shape.addRoundedRect(Pill, R, R);
+            m_Ripple.Paint(P, Shape, QColor(255, 255, 255, 130));
             P.setPen(Qt::white);
         }
-        if (hasFocus())
+        if (hasFocus() && m_KeyFocus)
         {
             P.save();
             P.setPen(QPen(K.TextPrimary, 1.5));
@@ -153,7 +189,6 @@ protected:
         Triangle.closeSubpath();
         P.save();
         P.setPen(Qt::NoPen);
-        P.setBrush(P.pen().color() == Qt::white ? QColor(Qt::white) : K.TextDisabled);
         P.setBrush(isEnabled() ? QColor(Qt::white) : K.TextDisabled);
         P.drawPath(Triangle);
         P.restore();
@@ -174,8 +209,25 @@ private:
         m_Glow.setEndValue(Goal);
         m_Glow.start();
     }
+    void SpringTo(double Goal)
+    {
+        if (!Motion::Enabled())
+        {
+            return;
+        }
+        m_Spring.stop();
+        m_Spring.setDuration(Goal > 0.5 ? 90 : 480);
+        m_Spring.setEasingCurve(Goal > 0.5 ? QEasingCurve::OutQuad : QEasingCurve::OutElastic);
+        m_Spring.setStartValue(m_Press);
+        m_Spring.setEndValue(Goal);
+        m_Spring.start();
+    }
     QVariantAnimation m_Glow;
+    QVariantAnimation m_Spring;
+    Motion::Ripple m_Ripple;
     double m_Hover = 0.0;
+    double m_Press = 0.0;
+    bool m_KeyFocus = false;
 };
 } // namespace
 
@@ -292,13 +344,29 @@ static QString Field(const QString & Label, const QString & Value)
     return QStringLiteral("<span style='color:%1'>%2</span> <span style='color:%3'>%4</span>").arg(K.TextSecondary.name(), Label.toHtmlEscaped(), K.TextPrimary.name(), Value.toHtmlEscaped());
 }
 
-// The cover, very small, stretched over the banner (that blurs it) and darkened towards the text
 // The cover, very small, stretched over the banner (that blurs it), darkened towards the text, with a glow of the
 // accent in a corner and a line of light along the top
-void DetailPanel::paintEvent(QPaintEvent *)
+void DetailPanel::paintEvent(QPaintEvent * Event)
+{
+    // (drawn once per game and size: the stretched cover and the gradients are the dearest part of the
+    // banner, and the banner is repainted under every frame of the Start button's halo)
+    const qreal Ratio = devicePixelRatioF();
+    if (m_Painted.isNull() || m_Painted.deviceIndependentSize().toSize() != size() || m_Painted.devicePixelRatio() != Ratio)
+    {
+        m_Painted = QPixmap(size() * Ratio);
+        m_Painted.setDevicePixelRatio(Ratio);
+        m_Painted.fill(Qt::transparent);
+        QPainter B(&m_Painted);
+        PaintBanner(B);
+    }
+    QPainter P(this);
+    const QRect Area = Event->rect();
+    P.drawPixmap(Area, m_Painted, QRectF(QPointF(Area.topLeft()) * Ratio, QSizeF(Area.size()) * Ratio));
+}
+
+void DetailPanel::PaintBanner(QPainter & P)
 {
     const Tokens & K = T();
-    QPainter P(this);
     P.setRenderHint(QPainter::Antialiasing);
     P.setRenderHint(QPainter::SmoothPixmapTransform);
     const QRectF R = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
@@ -342,6 +410,16 @@ void DetailPanel::paintEvent(QPaintEvent *)
     P.drawPath(Shape);
 }
 
+void DetailPanel::changeEvent(QEvent * Event)
+{
+    QWidget::changeEvent(Event);
+    if (Event->type() == QEvent::StyleChange || Event->type() == QEvent::PaletteChange)
+    {
+        m_Painted = QPixmap();
+        update();
+    }
+}
+
 void DetailPanel::Refresh()
 {
     const Entry * E = m_Path.isEmpty() ? nullptr : m_Model->Find(m_Path);
@@ -350,6 +428,7 @@ void DetailPanel::Refresh()
     {
         m_Thumb->setPixmap(Covers::Placeholder(QStringLiteral("64"), m_Thumb->size(), devicePixelRatioF()));
         m_Backdrop = QPixmap();
+        m_Painted = QPixmap();
         m_Kicker->setText(Tr("TU BIBLIOTECA", "YOUR LIBRARY"));
         update();
         static_cast<ElidedLabel *>(m_Name)->SetFullText(Tr("Selecciona un juego", "Select a game"));
@@ -365,6 +444,7 @@ void DetailPanel::Refresh()
     m_Thumb->setPixmap(Cover);
     m_Backdrop = Cover.scaled(10, 10, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     m_Backdrop.setDevicePixelRatio(1.0);
+    m_Painted = QPixmap();
     m_Kicker->setText(Store::Instance().Record(E->Path).LastPlayed.isValid() ? Tr("SEGUIR JUGANDO", "CONTINUE PLAYING") : Tr("LISTO PARA JUGAR", "READY TO PLAY"));
     update();
     static_cast<ElidedLabel *>(m_Name)->SetFullText(LibraryModel::DisplayName(*E));

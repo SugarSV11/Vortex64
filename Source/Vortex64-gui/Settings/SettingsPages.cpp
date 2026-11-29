@@ -23,6 +23,7 @@
 #include <QGroupBox>
 #include <QFileDialog>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QListWidget>
 #include <QRadioButton>
 #include <QPushButton>
@@ -396,7 +397,14 @@ void QtPluginPage::ShowAboutFor(uint16_t PluginType)
 void QtPluginPage::UpdateAboutButton(const Entry & E)
 {
     const CPluginList::PLUGIN * Plugin = SelectedPlugin(m_PluginList, E.Combo);
-    E.About->setEnabled(Plugin != nullptr && Plugin->AboutFunction);
+    E.About->setEnabled(Plugin != nullptr && (Plugin->AboutFunction || IsOwnPlugin(*Plugin)));
+}
+
+// The plugins built with Vortex64 have an empty DllAbout (they have no window of their own): the page shows
+// what they are instead of a button that does nothing
+bool QtPluginPage::IsOwnPlugin(const CPluginList::PLUGIN & Plugin)
+{
+    return QString::fromStdString(Plugin.FileName).startsWith(QStringLiteral("libVortex64-"));
 }
 
 void QtPluginPage::ShowAbout(const Entry & E)
@@ -404,6 +412,19 @@ void QtPluginPage::ShowAbout(const Entry & E)
     const CPluginList::PLUGIN * Plugin = SelectedPlugin(m_PluginList, E.Combo);
     if (Plugin == nullptr)
     {
+        return;
+    }
+    if (IsOwnPlugin(*Plugin))
+    {
+        const QString Name = E.Combo->currentText().isEmpty() ? QString::fromLatin1(Plugin->Info.Name) : E.Combo->currentText();
+        QMessageBox Box(QMessageBox::Information, Name,
+                        QStringLiteral("<b>%1</b><br><br>%2<br><br><span style='color:gray'>%3</span>")
+                            .arg(Name.toHtmlEscaped(),
+                                 Vortex::Tr("Plugin incluido con Vortex64, derivado de Project64 (licencia GPLv2).", "Plugin bundled with Vortex64, derived from Project64 (GPLv2 license)."),
+                                 QString::fromStdString(Plugin->FileName).toHtmlEscaped()),
+                        QMessageBox::Ok, this);
+        Box.setObjectName(QStringLiteral("VxPluginAbout"));
+        Box.exec();
         return;
     }
     DynLibHandle Lib = DynamicLibraryOpen((const char *)Plugin->FullPath, false);

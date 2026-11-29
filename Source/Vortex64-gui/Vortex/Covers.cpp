@@ -196,7 +196,10 @@ QPixmap Covers::Cover(const Entry & E, const QSize & Size, qreal Ratio)
     {
         return Fallback;
     }
-    const QString File = FindCoverFile(E);
+    // (where the cover of a game is, or that it has none, is looked up once: a resize of the window asks for every
+    // card at many sizes, and each look is up to twenty file checks)
+    auto Known = m_Files.constFind(E.Path);
+    const QString File = Known != m_Files.constEnd() ? Known.value() : m_Files.insert(E.Path, FindCoverFile(E)).value();
     if (File.isEmpty())
     {
         Insert(Key, Fallback);
@@ -227,6 +230,7 @@ void Covers::Clear()
     m_Cache.clear();
     m_Pending.clear();
     m_Failed.clear();
+    m_Files.clear();
 }
 
 void Covers::OnLoaded(const QString & Key, const QString & RomPath, const QImage & Image)

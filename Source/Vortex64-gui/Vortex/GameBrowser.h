@@ -2,6 +2,7 @@
 
 #include "LibraryModel.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QListView>
 #include <QStyledItemDelegate>
@@ -66,8 +67,12 @@ public:
         return m_Select.value(Row, 0.0);
     }
     void Kick();
+    // The cards come in one after another (from the first visible one): when the page shows and when the search changes
+    void Intro();
+    double IntroAmount(int Row) const;
 
 protected:
+    void showEvent(QShowEvent * Event) override;
     void resizeEvent(QResizeEvent * Event) override;
     void mouseMoveEvent(QMouseEvent * Event) override;
     void leaveEvent(QEvent * Event) override;
@@ -78,6 +83,9 @@ private:
     QHash<int, double> m_Hover, m_Select;
     int m_HoverRow = -1;
     int m_Timer = 0;
+    QElapsedTimer m_IntroClock;
+    int m_IntroFirst = 0;
+    bool m_Introducing = false;
 };
 
 // Presents a LibraryProxy as a grid of cards, a list or a compact list; the selection is shared

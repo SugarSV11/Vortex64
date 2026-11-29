@@ -290,6 +290,16 @@ public:
                 Fade->setEndValue(1.0);
                 Fade->start(QAbstractAnimation::DeleteWhenStopped);
             }
+            // the windows of the program (settings, about, information...) appear with a short fade
+            else if (QDialog * Dialog = qobject_cast<QDialog *>(Watched); Dialog != nullptr && Dialog->isWindow() && !Event->spontaneous())
+            {
+                QPropertyAnimation * Fade = new QPropertyAnimation(Dialog, "windowOpacity", Dialog);
+                Fade->setDuration(200);
+                Fade->setEasingCurve(QEasingCurve::OutCubic);
+                Fade->setStartValue(0.0);
+                Fade->setEndValue(1.0);
+                Fade->start(QAbstractAnimation::DeleteWhenStopped);
+            }
         }
         if (Event->type() == QEvent::Show || Event->type() == QEvent::WindowTitleChange)
         {

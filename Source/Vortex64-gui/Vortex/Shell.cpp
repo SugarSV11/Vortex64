@@ -24,6 +24,7 @@
 #include <QListView>
 #include <QMenu>
 #include <QPainter>
+#include <QPaintEvent>
 #include <QPropertyAnimation>
 #include <QStyleOption>
 #include <QPushButton>
@@ -131,8 +132,13 @@ BrowsePage::BrowsePage(const QString & Id, LibraryModel * Model, LibraryProxy::S
 
 void BrowsePage::SetFilter(const QString & Text)
 {
+    const bool Changed = Text != m_FilterText;
     m_FilterText = Text;
     m_Proxy->SetText(Text);
+    if (Changed)
+    {
+        m_Browser->GridView()->Intro();
+    }
 }
 
 void BrowsePage::SetMode(const QString & Mode)
@@ -563,9 +569,12 @@ void Shell::ShowPage(const QString & Page)
     {
         Id = "library";
     }
-    if (m_Pages->currentWidget() != Widget)
+    const int From = m_Pages->currentIndex();
+    const int To = m_Pages->indexOf(Widget);
+    if (From != To && From >= 0 && Motion::Enabled() && m_Pages->isVisible())
     {
-        Motion::CrossFade(m_Pages, 200);
+        // the page below in the rail comes from below, the one above from above
+        Motion::SlideTo(m_Pages, Widget, To > From ? 1 : -1, 340);
     }
     m_Pages->setCurrentWidget(Widget);
     if (BrowsePage * P = this->Page(Id))
@@ -699,19 +708,41 @@ bool Shell::eventFilter(QObject * Watched, QEvent * Event)
 }
 
 // The background: the colour of the theme with a soft light of the accent from the top
-void Shell::paintEvent(QPaintEvent *)
+// (it is drawn once per size into a picture: the pages are transparent, so every repaint of a card, of the
+// banner or of a button paints this background under it)
+void Shell::paintEvent(QPaintEvent * Event)
 {
+    const qreal Ratio = devicePixelRatioF();
+    if (m_Background.isNull() || m_Background.deviceIndependentSize().toSize() != size() || m_Background.devicePixelRatio() != Ratio)
+    {
+        m_Background = QPixmap(size() * Ratio);
+        m_Background.setDevicePixelRatio(Ratio);
+        m_Background.fill(Qt::transparent);
+        QPainter B(&m_Background);
+        QStyleOption Option;
+        Option.initFrom(this);
+        style()->drawPrimitive(QStyle::PE_Widget, &Option, &B, this);
+        QRadialGradient Light(QPointF(width() * 0.55, -height() * 0.35), qMax(width(), height()) * 0.85);
+        QColor Accent = T().Accent;
+        Accent.setAlpha(26);
+        Light.setColorAt(0.0, Accent);
+        Accent.setAlpha(0);
+        Light.setColorAt(1.0, Accent);
+        B.fillRect(rect(), Light);
+    }
     QPainter P(this);
-    QStyleOption Option;
-    Option.initFrom(this);
-    style()->drawPrimitive(QStyle::PE_Widget, &Option, &P, this);
-    QRadialGradient Light(QPointF(width() * 0.55, -height() * 0.35), qMax(width(), height()) * 0.85);
-    QColor Accent = T().Accent;
-    Accent.setAlpha(26);
-    Light.setColorAt(0.0, Accent);
-    Accent.setAlpha(0);
-    Light.setColorAt(1.0, Accent);
-    P.fillRect(rect(), Light);
+    const QRect Area = Event->rect();
+    P.drawPixmap(Area, m_Background, QRectF(QPointF(Area.topLeft()) * Ratio, QSizeF(Area.size()) * Ratio));
+}
+
+void Shell::changeEvent(QEvent * Event)
+{
+    QWidget::changeEvent(Event);
+    if (Event->type() == QEvent::StyleChange || Event->type() == QEvent::PaletteChange)
+    {
+        m_Background = QPixmap();
+        update();
+    }
 }
 
 void Shell::keyPressEvent(QKeyEvent * Event)

@@ -5,6 +5,35 @@ Minor note: Before version 4.0, the changelog didn't exist, and the changelog th
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.3] - Vortex64
+### Changed
+- Animaciones del lanzador más fluidas:
+  - Cambio de página con deslizamiento: la página nueva entra desde abajo o desde arriba según su lugar en la barra lateral, y la anterior se desvanece (también entre las páginas de Ajustes).
+  - El indicador de la barra lateral se estira como una gota al moverse y se asienta con un pequeño rebote.
+  - Las portadas entran una tras otra (fundido y subida) al abrir una página, cambiar de vista o buscar.
+  - Botones de la barra lateral e Iniciar: onda de luz desde el punto pulsado y efecto de muelle al soltar.
+  - Las ventanas (Ajustes, Acerca de, información...) aparecen con un fundido.
+
+### Performance
+- Recompilador x64: las operaciones de la FPU (aritmética, conversiones y comparaciones S/D/W/L) llaman directamente a su función y ya no vacían la caché de registros enteros; las cargas, guardados y movimientos de la FPU (LWC1, LDC1, SWC1, SDC1, MFC1, DMFC1, CFC1, MTC1, DMTC1) solo devuelven a memoria los registros que usan. Mismo resultado que antes (comprobado con jit-fuzz-test en todos los modos): Super Mario 64 usa un ~15 % menos de CPU en el hilo de emulación.
+- Leer un ajuste de un archivo .ini ya no fuerza una escritura física al disco (fsync en cada búsqueda dentro del archivo): de ~1.800 a ~10 en los primeros 20 s de un juego; se nota al cargar juegos, sobre todo en discos duros.
+- Lanzador: el fondo de la ventana y el banner del juego se dibujan una vez y se reutilizan en cada repintado; la portada de cada ROM se busca en el disco una sola vez.
+- `VORTEX_BENCH=1`: herramienta de medida (sin limitador de velocidad; cada segundo escribe en stderr los fotogramas y la CPU del hilo de emulación).
+
+### Fixes
+- Ajustes → Audio / RSP / Plugins: el botón "Acerca de…" de los plugins incluidos con Vortex64 no hacía nada; ahora muestra su información.
+- Tras pulsar un botón de la barra lateral (Ajustes, Debugger, Acerca de) o Iniciar con el ratón quedaba dibujado el marco de foco; ahora solo aparece al navegar con el teclado.
+
+## [1.1.2] - Vortex64
+### Added
+- Mandos sin configurar: cualquier mando conectado (Xbox, PlayStation, Switch, genéricos USB…) controla al Jugador 1 al instante, con la disposición habitual de un mando de N64 (A abajo, B izquierda/derecha, Z gatillo izquierdo, L/R hombros, stick izquierdo = stick, stick derecho = botones C, cruceta = cruceta). Con varios mandos, cada uno va al siguiente jugador que esté activo y no tenga mando asignado. Un mando asignado a mano en el diálogo sigue mandando, y el teclado funciona a la vez. Mandos que SDL no conoce: disposición genérica, o un `~/.config/vortex64/gamecontrollerdb.txt` propio.
+
+### Fixes
+- Los mandos no respondían dentro del juego: SDL descartaba sus pulsaciones porque la ventana de vídeo de SDL nunca tiene el foco (lo tiene la ventana principal).
+- GLideN64 cerraba Vortex64 con "free(): invalid pointer" al salir, al cerrar el juego o al cambiar de plugin: el búfer de texturas (TxMemBuf) se destruía antes que el filtro de texturas, y este lo liberaba otra vez.
+- En PCs con NVIDIA o Intel (y en general cuando el visual X11 de la ventana no coincidía con el que elige SDL para OpenGL), GLideN64 cerraba el emulador al iniciar el juego y Project64-Video abría el juego en una segunda ventana; un clic en esa ventana quitaba el foco a Vortex64 y el juego se pausaba. Ahora el plugin de vídeo crea su propia ventana OpenGL dentro de la ventana de Vortex64 (con el visual correcto en cualquier driver), sin tomar el ratón ni el teclado. Si aun así no puede, GLideN64 usa la ventana de Vortex64 y, como último recurso, una ventana propia en vez de cerrarse.
+- `SDL_VIDEODRIVER=wayland` o `QT_QPA_PLATFORM=wayland` puestos en el sistema impedían incrustar el juego (segunda ventana). Vortex64 usa X11/Xwayland siempre; `VORTEX_KEEP_VIDEO_ENV=1` conserva los valores del sistema para pruebas.
+
 ## [1.1.1] - Vortex64
 ### Added
 - Ajustes → Gráficos → Resolución en pantalla completa: el juego se dibuja a la resolución elegida (480p a 4320p/8K) y se escala a toda la pantalla, sin cambiar el modo del monitor (GLideN64).

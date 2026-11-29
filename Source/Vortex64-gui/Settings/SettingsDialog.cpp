@@ -142,9 +142,11 @@ SettingsDialog::SettingsDialog(bool GameSettingsOnly, QWidget * parent) :
     connect(m_Nav, &QListWidget::currentRowChanged, this, [this, Subtitle](int Row) {
         if (Row >= 0 && Row < (int)m_Categories.size())
         {
-            if (m_Stack->currentWidget() != m_Categories[Row]->Body)
+            const int From = m_Stack->currentIndex();
+            const int To = m_Stack->indexOf(m_Categories[Row]->Body);
+            if (From != To && From >= 0)
             {
-                Vortex::Motion::CrossFade(m_Stack, 180);
+                Vortex::Motion::SlideTo(m_Stack, m_Categories[Row]->Body, To > From ? 1 : -1, 280);
             }
             m_Stack->setCurrentWidget(m_Categories[Row]->Body);
             m_Title->setText(m_Categories[Row]->Title);

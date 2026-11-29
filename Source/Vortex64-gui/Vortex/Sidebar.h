@@ -35,6 +35,7 @@ protected:
 private:
     void MoveIndicator(bool Animated);
     QRectF m_Indicator;
+    QRectF m_SlideFrom, m_SlideTo;
     QVariantAnimation * m_Slide = nullptr;
     QPushButton * AddNav(const QString & Id, QWidget * Parent);
     QButtonGroup * m_Group;

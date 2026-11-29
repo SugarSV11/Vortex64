@@ -381,7 +381,8 @@ int32_t CFile::Seek(int32_t lOff, SeekPosition nFrom)
         return -1;
     }
 
-    Flush();
+    // (fseek writes out what the stream has buffered and allows to switch between reading and writing: no fsync here,
+    // a seek is done for every read of an .ini file)
     int res = fseek((FILE *)m_hFile, lOff, origin);
     return res;
 #endif
@@ -420,7 +421,7 @@ bool CFile::SetEndOfFile()
 #ifdef USE_WINDOWS_API
     return ::SetEndOfFile(m_hFile) != 0;
 #else
-    Flush();
+    fflush((FILE *)m_hFile);
     return ftruncate(fileno((FILE *)m_hFile), GetPosition()) == 0;
 #endif
 }
