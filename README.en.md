@@ -43,7 +43,7 @@ chmod +x Vortex64-x86_64.AppImage
 ./Vortex64-x86_64.AppImage
 ```
 
-**Beta software.** Needs an x86-64 system with **glibc 2.35 or later** (Ubuntu 22.04, Debian 12, Fedora 36 or newer) and
+Needs an x86-64 system with **glibc 2.35 or later** (Ubuntu 22.04, Debian 12, Fedora 36 or newer) and
 X11 or Xwayland.
 
 ## Build from source

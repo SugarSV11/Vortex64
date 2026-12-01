@@ -8,7 +8,7 @@ Vortex64 es un emulador de N64 para Linux, derivado del núcleo de [Project64](h
 (núcleo, RSP, recompilador) con interfaz Qt6 y backends SDL2/OpenGL. Es un binario ELF:
 **sin Wine, sin Proton**.
 
-> **Software en beta.** La versión y sus cambios están en [`Docs/CHANGELOG.md`](Docs/CHANGELOG.md). Si encuentras un fallo, abre un
+> La versión actual y sus cambios están en [`Docs/CHANGELOG.md`](Docs/CHANGELOG.md). Si encuentras un fallo, abre un
 > [issue](https://github.com/SugarSV11/Vortex64/issues) con tu sistema, la versión (`--version`) y los pasos para reproducirlo.
 > La compatibilidad varía según el juego: consulta [Limitaciones conocidas](#limitaciones-conocidas).
 
@@ -122,6 +122,6 @@ Nintendo 64 es marca de Nintendo; este proyecto no está afiliado a Nintendo ni 
 ## English summary
 
 Vortex64 is a native Linux port of the Project64 core with a Qt6 UI and SDL2/OpenGL backends
-(no Wine/Proton). **Beta software** (needs glibc 2.35+). Download the AppImage from
+(no Wine/Proton). Needs glibc 2.35+. Download the AppImage from
 [Releases](https://github.com/SugarSV11/Vortex64/releases), `chmod +x` it and run it; bring your own ROMs.
 Build: `cmake -S . -B build -G Ninja && cmake --build build` (see dependencies above). GPLv2.
