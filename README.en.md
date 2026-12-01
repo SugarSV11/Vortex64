@@ -43,6 +43,9 @@ chmod +x Vortex64-x86_64.AppImage
 ./Vortex64-x86_64.AppImage
 ```
 
+**Beta software.** Needs an x86-64 system with **glibc 2.35 or later** (Ubuntu 22.04, Debian 12, Fedora 36 or newer) and
+X11 or Xwayland.
+
 ## Build from source
 
 Dependencies (Fedora names; use the `-dev` equivalents on other distros):
@@ -83,8 +86,9 @@ a gamepad or a commercial ROM live in `Scripts/linux/`.
 
 ## Compatibility
 
-Per-game results are tracked in [`Docs/COMPATIBILITY.md`](Docs/COMPATIBILITY.md). No game has been
-tested yet; every entry is *Pending*. Reports are welcome in [Issues](https://github.com/SugarSV11/Vortex64/issues).
+Per-game results are tracked in [`Docs/COMPATIBILITY.md`](Docs/COMPATIBILITY.md). Real games have been used during
+development (see the [changelog](Docs/CHANGELOG.md)), but none has been played through as a compatibility test: every
+entry is still *Pending*. Reports are welcome in [Issues](https://github.com/SugarSV11/Vortex64/issues).
 
 ## Known limitations
 

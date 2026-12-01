@@ -33,6 +33,7 @@ copy_deps() {
                 [[ "$base.so" =~ $EXCLUDE ]] && continue
                 [[ "${stem}.so" =~ $EXCLUDE ]] && continue
                 [ -e "$LIBDIR/$base" ] && continue
+                [ -e "$APPLIB/$base" ] && continue   # los plugins propios ya van en su carpeta: sin copia doble
                 cp -L "$path" "$LIBDIR/$base"; added=1
             done < <(LD_LIBRARY_PATH="$LIBDIR:$APPLIB:$QTLIBS:${LD_LIBRARY_PATH:-}" ldd "$elf" 2>/dev/null | grep -E '=> /')
         done < <(find "$APPDIR/usr" -type f \( -name '*.so*' -o -perm -u+x \) -exec sh -c 'head -c4 "$1" | grep -q ELF' _ {} \; -print)

@@ -9,6 +9,14 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Test DBus)
+
+# The SDL2 that pkg-config finds, which may not be the system's one (the AppImage is built with a newer one):
+# the tests use its headers and its library, as the plugins do.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SDL2 REQUIRED sdl2)
+if(NOT SDL2_INCLUDEDIR STREQUAL "/usr/include")
+    include_directories(BEFORE ${SDL2_INCLUDEDIR})
+endif()
 find_package(X11 REQUIRED)
 
 # The Vortex64 frontend: theme, icons, store, library model and views, shell
@@ -161,11 +169,11 @@ add_executable(input-e2e-test EXCLUDE_FROM_ALL
     ../Vortex64-ui/Settings/UISettings.cpp
     ../Vortex64-cli/LinuxNotification.cpp
 )
-target_include_directories(input-e2e-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. /usr/include/SDL2)
+target_include_directories(input-e2e-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${SDL2_INCLUDE_DIRS})
 set_target_properties(input-e2e-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 target_compile_definitions(input-e2e-test PRIVATE QT_NO_KEYWORDS)
-target_link_libraries(input-e2e-test PRIVATE Common Vortex64-core Qt6::Widgets SDL2 X11 :libXtst.so.6)
+target_link_libraries(input-e2e-test PRIVATE Common Vortex64-core Qt6::Widgets ${SDL2_LINK_LIBRARIES} X11 :libXtst.so.6)
 add_dependencies(input-e2e-test Vortex64-input)
 
 # Gamepads without setup: virtual SDL pads (no hardware), Player 1 driven by the automatic configuration.
@@ -178,7 +186,7 @@ target_include_directories(gamepad-auto-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 set_target_properties(gamepad-auto-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 target_compile_definitions(gamepad-auto-test PRIVATE QT_NO_KEYWORDS)
-target_link_libraries(gamepad-auto-test PRIVATE Common Vortex64-core Qt6::Widgets SDL2)
+target_link_libraries(gamepad-auto-test PRIVATE Common Vortex64-core Qt6::Widgets ${SDL2_LINK_LIBRARIES})
 add_dependencies(gamepad-auto-test Vortex64-input)
 
 # The input dialog with real X events (XTEST): the click on a row's button, then a key / a click.
@@ -187,11 +195,11 @@ add_executable(input-capture-x11-test EXCLUDE_FROM_ALL
     ../Vortex64-ui/Settings/UISettings.cpp
     ../Vortex64-cli/LinuxNotification.cpp
 )
-target_include_directories(input-capture-x11-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. /usr/include/SDL2)
+target_include_directories(input-capture-x11-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${SDL2_INCLUDE_DIRS})
 set_target_properties(input-capture-x11-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 target_compile_definitions(input-capture-x11-test PRIVATE QT_NO_KEYWORDS)
-target_link_libraries(input-capture-x11-test PRIVATE Common Vortex64-core Qt6::Widgets SDL2 X11 :libXtst.so.6)
+target_link_libraries(input-capture-x11-test PRIVATE Common Vortex64-core Qt6::Widgets ${SDL2_LINK_LIBRARIES} X11 :libXtst.so.6)
 add_dependencies(input-capture-x11-test Vortex64-input)
 if(TARGET Vortex64-input-qtconfig)
     add_dependencies(input-capture-x11-test Vortex64-input-qtconfig)
@@ -645,11 +653,11 @@ list(REMOVE_ITEM VORTEX_APP_TEST_SOURCES tests/vortex_test.cpp)
 foreach(UI_TEST language layout input-ingame hotkey-pause first-run)
     string(REPLACE "-" "_" UI_TEST_FILE ${UI_TEST})
     add_executable(${UI_TEST}-test EXCLUDE_FROM_ALL tests/${UI_TEST_FILE}_test.cpp ${VORTEX_APP_TEST_SOURCES})
-    target_include_directories(${UI_TEST}-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. /usr/include/SDL2)
+    target_include_directories(${UI_TEST}-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${SDL2_INCLUDE_DIRS})
     set_target_properties(${UI_TEST}-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
     target_compile_definitions(${UI_TEST}-test PRIVATE QT_NO_KEYWORDS)
-    target_link_libraries(${UI_TEST}-test PRIVATE Common Vortex64-core Qt6::Widgets Qt6::DBus X11::X11 vendored_png discord_rpc SDL2 :libXtst.so.6)
+    target_link_libraries(${UI_TEST}-test PRIVATE Common Vortex64-core Qt6::Widgets Qt6::DBus X11::X11 vendored_png discord_rpc ${SDL2_LINK_LIBRARIES} :libXtst.so.6)
     add_dependencies(${UI_TEST}-test Vortex64-video Vortex64-rsp Vortex64-audio Vortex64-input Vortex64-input-qtconfig)
 endforeach()
 

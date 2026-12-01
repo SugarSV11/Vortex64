@@ -14,6 +14,7 @@ project(GLideN64-linux CXX C)
 #   MemoryStatus_linux.cpp, ScreenShot_linux.cpp, GLideN64_linux.cpp
 #   fullscreenresolutions_linux.cpp   the modes of the settings dialog, from Qt
 # patched/PostProcessor.cpp is the upstream file with the downscale of a supersampled frame (see the file).
+# patched/Textures.cpp is the upstream file with the bounds of the background images (see the file).
 # overlay/ holds the two headers that the Windows sources include and that differ on Linux
 # (they are found before the ones of the submodule).
 # ---------------------------------------------------------------------------
@@ -80,7 +81,7 @@ set(GLN64_SOURCES
     ${GLN64}/TexrectDrawer.cpp
     ${GLN64}/TextDrawer.cpp
     ${GLN64}/TextureFilterHandler.cpp
-    ${GLN64}/Textures.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/patched/Textures.cpp
     ${GLN64}/VI.cpp
     ${GLN64}/ZlutTexture.cpp
     ${GLN64}/BufferCopy/BlueNoiseTexture.cpp

@@ -1,6 +1,6 @@
 # Compatibilidad — Vortex64 (Linux)
 
-Estado de los 30 juegos de N64 más populares. **Todavía no se ha probado nada**: cada fila está en *Pendiente* hasta verificarla jugando. Ningún resultado de esta tabla es inventado.
+Estado de los 30 juegos de N64 más populares. Cada fila está en *Pendiente* hasta verificarla jugando. Ningún resultado de esta tabla es inventado.
 
 | Juego | Estado | Plugin recomendado | Notas |
 |---|---|---|---|
@@ -51,7 +51,7 @@ Ayuda enviando resultados en [Issues](../../../issues). Necesitas tus propias RO
 
 # Compatibility — Vortex64 (Linux)
 
-Status of the 30 most popular N64 games. **Nothing has been tested yet**: every row is *Pending* until it is verified by playing. No result in this table is invented.
+Status of the 30 most popular N64 games. Every row is *Pending* until it is verified by playing. No result in this table is invented.
 
 | Game | Status | Recommended plugin | Notes |
 |---|---|---|---|

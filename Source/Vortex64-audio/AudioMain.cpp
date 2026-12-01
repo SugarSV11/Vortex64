@@ -222,9 +222,9 @@ EXPORT void CALL GetDllInfo(PLUGIN_INFO * PluginInfo)
     PluginInfo->Version = 0x0101;
     PluginInfo->Type = PLUGIN_TYPE_AUDIO;
 #ifdef _DEBUG
-    sprintf(PluginInfo->Name, "Project64 audio plugin (Debug): %s", VER_FILE_VERSION_STR);
+    sprintf(PluginInfo->Name, "Vortex64 audio plugin (Debug): %s", VER_FILE_VERSION_STR);
 #else
-    sprintf(PluginInfo->Name, "Project64 audio plugin: %s", VER_FILE_VERSION_STR);
+    sprintf(PluginInfo->Name, "Vortex64 audio plugin: %s", VER_FILE_VERSION_STR);
 #endif
     PluginInfo->Reserved1 = false;
     PluginInfo->Reserved2 = true;

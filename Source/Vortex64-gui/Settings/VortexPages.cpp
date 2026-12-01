@@ -469,7 +469,7 @@ void LibraryPage::ResetPage()
 
 // ---------------------------------------------------------- Plugin rows
 
-// The name that a plugin reports ("Project64 Video Plugin: Dev-4.0.0.9999-Unknown") as the user reads it: without the placeholder version of a
+// The name that a plugin reports ("Vortex64 Video Plugin: Dev-4.0.0.9999-Unknown") as the user reads it: without the placeholder version of a
 // development build and without the word "plugin" that the rows already say; the file says which one it is.
 QString PluginDisplayName(const QString & Reported)
 {

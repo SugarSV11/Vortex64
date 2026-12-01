@@ -434,7 +434,7 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
      */
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
     {
-        fprintf(stderr, "[Project64 Video] SDL_InitSubSystem failed: %s\n",
+        fprintf(stderr, "[Vortex64 Video] SDL_InitSubSystem failed: %s\n",
                 SDL_GetError());
         return false;
     }
@@ -495,7 +495,7 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
             }
             else
             {
-                fprintf(stderr, "[Project64 Video] OpenGL in the embedded child window failed: %s\n", SDL_GetError());
+                fprintf(stderr, "[Vortex64 Video] OpenGL in the embedded child window failed: %s\n", SDL_GetError());
                 if (g_sdl_context != nullptr)
                 {
                     SDL_GL_DeleteContext(g_sdl_context);
@@ -512,7 +512,7 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
         g_sdl_window = SDL_CreateWindowFrom(gfx.hWnd);
         if (g_sdl_window == nullptr)
         {
-            fprintf(stderr, "[Project64 Video] SDL_CreateWindowFrom(embedded) failed: %s\n",
+            fprintf(stderr, "[Vortex64 Video] SDL_CreateWindowFrom(embedded) failed: %s\n",
                     SDL_GetError());
         }
         else
@@ -520,12 +520,12 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
             g_sdl_context = SDL_GL_CreateContext(g_sdl_window);
             if (g_sdl_context == nullptr)
             {
-                fprintf(stderr, "[Project64 Video] SDL_GL_CreateContext(embedded) failed: %s\n",
+                fprintf(stderr, "[Vortex64 Video] SDL_GL_CreateContext(embedded) failed: %s\n",
                         SDL_GetError());
             }
             else if (SDL_GL_MakeCurrent(g_sdl_window, g_sdl_context) != 0)
             {
-                fprintf(stderr, "[Project64 Video] SDL_GL_MakeCurrent(embedded) failed: %s\n",
+                fprintf(stderr, "[Vortex64 Video] SDL_GL_MakeCurrent(embedded) failed: %s\n",
                         SDL_GetError());
                 SDL_GL_DeleteContext(g_sdl_context);
                 g_sdl_context = nullptr;
@@ -542,7 +542,7 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
                 SDL_DestroyWindow(g_sdl_window);
                 g_sdl_window = nullptr;
             }
-            fprintf(stderr, "[Project64 Video] Falling back to a standalone (non-embedded) window\n");
+            fprintf(stderr, "[Vortex64 Video] Falling back to a standalone (non-embedded) window\n");
         }
     }
 
@@ -559,7 +559,7 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
 
         if (g_sdl_window == nullptr)
         {
-            fprintf(stderr, "[Project64 Video] SDL_CreateWindow failed: %s\n",
+            fprintf(stderr, "[Vortex64 Video] SDL_CreateWindow failed: %s\n",
                     SDL_GetError());
             SDL_QuitSubSystem(SDL_INIT_VIDEO);
             return false;
@@ -569,7 +569,7 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
 
         if (g_sdl_context == nullptr)
         {
-            fprintf(stderr, "[Project64 Video] SDL_GL_CreateContext failed: %s\n",
+            fprintf(stderr, "[Vortex64 Video] SDL_GL_CreateContext failed: %s\n",
                     SDL_GetError());
             SDL_DestroyWindow(g_sdl_window);
             g_sdl_window = nullptr;
@@ -579,7 +579,7 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
 
         if (SDL_GL_MakeCurrent(g_sdl_window, g_sdl_context) != 0)
         {
-            fprintf(stderr, "[Project64 Video] SDL_GL_MakeCurrent failed: %s\n",
+            fprintf(stderr, "[Vortex64 Video] SDL_GL_MakeCurrent failed: %s\n",
                     SDL_GetError());
             SDL_GL_DeleteContext(g_sdl_context);
             g_sdl_context = nullptr;
@@ -593,13 +593,13 @@ bool gfxSstWinOpen(gfxColorFormat_t color_format, gfxOriginLocation_t origin_loc
     SDL_GL_SetSwapInterval(0);
     g_present_context_generation++; // (a new context starts with interval 0: the policy sets its interval again at the first swap)
 
-    printf("[Project64 Video] %s SDL/OpenGL window initialized.\n",
+    printf("[Vortex64 Video] %s SDL/OpenGL window initialized.\n",
            g_sdl_window_is_foreign ? "Embedded" : "Standalone");
-    printf("[Project64 Video] GL_VENDOR: %s\n",
+    printf("[Vortex64 Video] GL_VENDOR: %s\n",
            glGetString(GL_VENDOR));
-    printf("[Project64 Video] GL_RENDERER: %s\n",
+    printf("[Vortex64 Video] GL_RENDERER: %s\n",
            glGetString(GL_RENDERER));
-    printf("[Project64 Video] GL_VERSION: %s\n",
+    printf("[Vortex64 Video] GL_VERSION: %s\n",
            glGetString(GL_VERSION));
 
     WriteTrace(TraceGlitch, TraceDebug, "color_format: %d, origin_location: %d, nColBuffers: %d, nAuxBuffers: %d", color_format, origin_location, nColBuffers, nAuxBuffers);

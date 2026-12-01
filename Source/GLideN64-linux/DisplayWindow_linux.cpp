@@ -21,6 +21,7 @@
 #include <QThread>
 #include <QWidget>
 #include <algorithm>
+#include <unistd.h>
 
 using namespace opengl;
 
@@ -120,8 +121,21 @@ DisplayWindow & DisplayWindow::get()
 	return video;
 }
 
+// The console has 4 or 8 MB and the emulator commits only those: RSP_Init() of the submodule assumes 8 MB outside
+// Windows. A write() from an address that cannot be read fails with EFAULT instead of faulting.
+static void detectRdramSize()
+{
+	int fd[2];
+	if (RDRAM == nullptr || pipe(fd) != 0)
+		return;
+	RDRAMSize = write(fd[1], RDRAM + 0x7FFFFF, 1) == 1 ? 0x7FFFFF : 0x3FFFFF;
+	close(fd[0]);
+	close(fd[1]);
+}
+
 bool DisplayWindowLinux::_start()
 {
+	detectRdramSize();
 	FunctionWrapper::setThreadedMode(config.video.threadedVideo);
 
 	if (!FunctionWrapper::windowsStart())

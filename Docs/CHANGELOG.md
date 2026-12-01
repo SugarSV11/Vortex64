@@ -5,6 +5,26 @@ Minor note: Before version 4.0, the changelog didn't exist, and the changelog th
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.4] - Vortex64
+### Added
+- `--help` y `--version` en `vortex64` y `vortex64-cli`. No necesitan pantalla ni tocan los ajustes o registros del usuario.
+
+### Changed
+- Los plugins incluidos se presentan como "Vortex64" (audio, entrada y vídeo), también en sus mensajes de registro. Los créditos a Project64 no cambian.
+- El script del AppImage se detiene si un binario pide una glibc posterior a la 2.35 (`MAX_GLIBC` lo cambia).
+- `appimagetool` (1.9.1) y su runtime (20251108) se descargan en versiones fijas y se comprueba su SHA256.
+- La compilación continua incluye GLideN64.
+
+### Fixes
+- El AppImage llevaba una segunda copia de los plugins de vídeo, audio y entrada en `usr/lib`.
+- AppImage en español: los botones estándar ("Cancelar", "Cerrar"...) salían en inglés.
+- La interfaz y GLideN64 no arrancaban en sistemas sin `libOpenGL.so.0`; ahora enlazan `libGL.so.1`.
+- Las pruebas usan la SDL2 que indica pkg-config, no siempre la del sistema.
+- GLideN64 se cerraba (SIGSEGV) con programas que usan 4 MB de memoria: daba por hecho 8 MB.
+- GLideN64 se cerraba con fondos de sprite más grandes que la memoria que queda.
+- `vortex64-cli --help` intentaba abrir `--help` como si fuera una ROM.
+- README: versión, requisitos del AppImage y estado de las pruebas de compatibilidad.
+
 ## [1.1.3] - Vortex64
 ### Changed
 - Animaciones del lanzador más fluidas:

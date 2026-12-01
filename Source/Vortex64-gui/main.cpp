@@ -28,6 +28,7 @@
 
 #include <csignal>
 #include <cstdlib>
+#include <cstring>
 
 // SIGINT/SIGTERM close the main window like the window manager would (polled by a
 // timer: nothing but setting a flag is async-signal-safe)
@@ -40,6 +41,25 @@ static void OnQuitSignal(int)
 
 int main(int argc, char ** argv)
 {
+    // Answered before Qt and AppInit(): no display needed, the user's settings are not touched
+    for (int i = 1; i < argc; i++)
+    {
+        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0)
+        {
+            printf("Usage: %s [options] [ROM]\n"
+                   "\n"
+                   "  -h, --help      show this help and exit\n"
+                   "  -v, --version   show the version and exit\n",
+                   argv[0]);
+            return 0;
+        }
+        if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0)
+        {
+            printf("Vortex64 %s\n", VORTEX_VERSION_STR);
+            return 0;
+        }
+    }
+
     signal(SIGINT, OnQuitSignal);
     signal(SIGTERM, OnQuitSignal);
     // Force both Qt and the video plugin's SDL2 backend onto real X11

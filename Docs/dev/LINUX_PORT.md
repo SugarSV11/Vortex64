@@ -3,6 +3,8 @@
 > **Aviso:** las afirmaciones de este documento sobre Cheats, Enhancements, ROM Info, Hotkeys, ROM Browser, Audio/Input/Video Settings y "sin huecos ocultos" eran incorrectas: esos manejadores solo mostraban un `QMessageBox`. El estado real y verificado está en `PROJECT64_PARITY.md`.
 
 
+> **Documento histórico** del desarrollo del port: para el estado actual, ver el [README](../../README.md) y el [changelog](../CHANGELOG.md).
+
 Este documento describe el port de Project64 a Linux nativo (Bazzite KDE / Fedora Atomic, x86_64, Wayland+Plasma, AMDGPU/Mesa) que se está construyendo en la rama `linux-port` de este repositorio (fork de `github.com/project64/project64`; el nombre `project64se` mencionado a veces no corresponde a ningún repositorio público existente).
 
 **Nada de esto usa Wine, Proton, MinGW-como-solución-final, ni ejecuta el `.exe` original.** El resultado es, y seguirá siendo, un ELF Linux nativo compilado con GCC/Clang.
@@ -18,7 +20,7 @@ Compilan como ejecutables/bibliotecas **ELF x86_64 nativos**, con GCC 15 vía CM
 | `Common` (threads, sync, memoria, rutas XDG-pendiente, ini, dynlib) | ✅ compila nativo, verificado en ejecución |
 | `Vortex64-rsp-core` (intérprete y recompilador RSP, HLE de audio) | ✅ compila nativo, verificado en ejecución |
 | `Vortex64-core` (CPU interpretada/recompilada x86-64, sistema de memoria N64, TLB, save types, carga de ROM incl. `.zip`/`.7z`, settings) | ✅ compila nativo, verificado en ejecución |
-| `Vortex64-cli` (frontend de línea de comandos) | ✅ **nuevo**: `bin/project64`, carga los 4 plugins, arranca una ROM y entra en el loop de emulación |
+| `Vortex64-cli` (frontend de línea de comandos) | ✅ **nuevo**: `bin/vortex64-cli`, carga los 4 plugins, arranca una ROM y entra en el loop de emulación |
 | `Vortex64-gui` (frontend Qt6 Widgets) | ✅ `bin/vortex64`, carga ROMs por diálogo/MRU/línea de comandos, integra el vídeo OpenGL en su widget central bajo Xwayland y ofrece cerrar ROM, save/load state, reset y pausa; además navegador de ROMs, Settings completos, trucos/mejoras, depurador (ventanas y scripts JavaScript), Welcome, Log options, rich presence de Discord y las conductas de la ventana principal de upstream (estado real por función en `PROJECT64_PARITY.md`) |
 | GUI original (`Project64/UserInterface`, WTL/ATL) | ❌ descartada — sustituida por `Vortex64-gui` (Qt6), no se porta el árbol WTL |
 | Plugin de vídeo propio (`Vortex64-video`) | ✅ compila como `libVortex64-video.so`; contexto OpenGL y ventana portados de WGL/Win32 a SDL2; contexto GL creado y renderizando en GPU real (Mesa 25.1.9, GL 4.6 compatibility) |
@@ -26,9 +28,9 @@ Compilan como ejecutables/bibliotecas **ELF x86_64 nativos**, con GCC 15 vía CM
 | GLideN64 (submódulo, plugin de vídeo alternativo) | ✅ `Source/GLideN64-linux` lo construye como `libGLideN64.so` (plugin Zilmar, SDL2/GLX); ver PROJECT64_PARITY.md |
 | Audio (`Vortex64-audio`) | ✅ compila como `libVortex64-audio.so`; backend Linux SDL2 nativo; inicializa correctamente en ejecución (reproducción de audio real aún no validada de oído) |
 | Input (`Vortex64-input`) | ✅ compila como `libVortex64-input.so`; teclado, ratón y mandos mediante SDL2; inicializa correctamente en ejecución (mapeo de un mando/teclado real controlando el juego aún no validado) |
-| Empaquetado (`cmake --install`, `.desktop`, icono, MIME) | ✅ `cmake --install build --prefix <dir>` funciona de extremo a extremo (binarios, plugins, RDB, symlinks `bin/project64[-gui]`, `.desktop`, icono 512×512, asociación MIME `.z64/.n64/.v64`); falta empaquetado real en AppImage/Flatpak/`.rpm` |
+| Empaquetado (`cmake --install`, `.desktop`, icono, MIME) | ✅ `cmake --install build --prefix <dir>` funciona de extremo a extremo (binarios, plugins, RDB, symlinks `bin/vortex64` y `bin/vortex64-cli`, `.desktop`, icono 512×512, asociación MIME `.z64/.n64/.v64`); falta empaquetado real en AppImage/Flatpak/`.rpm` |
 
-**Lo que esto significa en la práctica:** ya existe un binario ejecutable (`project64`, CLI) que carga una ROM real, inicializa los cuatro plugins nativos (vídeo/audio/input/RSP) y ejecuta el bucle de emulación completo con salida por OpenGL sobre GPU real. El frontend Qt6 (`vortex64`) también carga y controla una ROM real y el plugin de vídeo envuelve el widget nativo central mediante `SDL_CreateWindowFrom()`: se verificó una sola ventana de nivel superior y el log `Embedded SDL/OpenGL window initialized.`. El hito "arrancar una ROM con vídeo embebido" está cumplido bajo Xwayland; quedan ROM browser/configuración, validación de audio/input con hardware real, Wayland nativo, JIT y empaquetado.
+**Lo que esto significa en la práctica:** ya existe un binario ejecutable (`vortex64-cli`) que carga una ROM real, inicializa los cuatro plugins nativos (vídeo/audio/input/RSP) y ejecuta el bucle de emulación completo con salida por OpenGL sobre GPU real. El frontend Qt6 (`vortex64`) también carga y controla una ROM real y el plugin de vídeo envuelve el widget nativo central mediante `SDL_CreateWindowFrom()`: se verificó una sola ventana de nivel superior y el log `Embedded SDL/OpenGL window initialized.`. El hito "arrancar una ROM con vídeo embebido" está cumplido bajo Xwayland; quedan ROM browser/configuración, validación de audio/input con hardware real, Wayland nativo, JIT y empaquetado.
 
 ## Compilación
 
@@ -44,7 +46,7 @@ cmake --build build --parallel
 Esto produce (dentro de `build/bin/`):
 
 ```
-build/bin/project64                    # frontend CLI
+build/bin/vortex64-cli                 # frontend CLI
 build/bin/vortex64                # frontend Qt6
 build/bin/libVortex64-video.so
 build/bin/libVortex64-rsp.so
@@ -57,7 +59,7 @@ build/bin/Config/*.rdb                 # bases de datos reales (ucode, per-game 
 
 ```bash
 cd build/bin
-SDL_VIDEODRIVER=x11 ./project64 '/ruta/a/ROM.z64' --plugin-dir .
+SDL_VIDEODRIVER=x11 ./vortex64-cli '/ruta/a/ROM.z64' --plugin-dir .
 ```
 
 Bajo Wayland puro (sin Xwayland) SDL2 debería poder usar `SDL_VIDEODRIVER=wayland` directamente; se ha probado y validado explícitamente vía Xwayland (`DISPLAY=:0` + `XAUTHORITY` del socket de Xwayland activo), no todavía en una sesión Wayland nativa.
@@ -68,7 +70,7 @@ Bajo Wayland puro (sin Xwayland) SDL2 debería poder usar `SDL_VIDEODRIVER=wayla
 cmake --install build --prefix /usr/local   # o --prefix "$HOME/.local" sin sudo
 ```
 
-Instala ambos binarios y los 4 plugins bajo `<prefix>/lib64/project64/`, con symlinks `<prefix>/bin/project64[-gui]` que resuelven correctamente su directorio base vía `/proc/self/exe` (no rompen aunque se invoquen a través del symlink), más `.desktop`, icono `hicolor/512x512/apps` y asociación MIME para `.z64`/`.n64`/`.v64` bajo `<prefix>/share/`.
+Instala ambos binarios y los 4 plugins bajo `<prefix>/lib64/vortex64/`, con symlinks `<prefix>/bin/vortex64` y `<prefix>/bin/vortex64-cli` que resuelven correctamente su directorio base vía `/proc/self/exe` (no rompen aunque se invoquen a través del symlink), más `.desktop`, icono `hicolor/512x512/apps` y asociación MIME para `.z64`/`.n64`/`.v64` bajo `<prefix>/share/`.
 
 ## Arquitectura Linux (decisiones ya tomadas)
 
@@ -81,7 +83,7 @@ Instala ambos binarios y los 4 plugins bajo `<prefix>/lib64/project64/`, con sym
 - **Input:** `SdlInputBackend` completado para teclado, ratón y mandos; los tipos ABI heredados se resuelven mediante shims portables y la UI WTL queda excluida. Inicializa sin errores en ejecución.
 - **Rutas de configuración:** pendiente de implementar explícitamente `$XDG_CONFIG_HOME`/`$XDG_DATA_HOME` con fallback a `~/.config`/`~/.local/share` en `Common/path.cpp` (ahora mismo el core ya resuelve su propio directorio vía `/proc/self/exe`, y ya escribe su config en `~/.config/project64/Project64.cfg`, pero no separa config/saves/plugins según el estándar XDG completo todavía).
 - **Plugins:** se mantiene la arquitectura de plugins de Project64 tal cual (el ABI en `Vortex64-plugin-spec/*.h` ya es multiplataforma: `EXPORT`/`CALL` se resuelven a `__attribute__((visibility("default")))` sin `__stdcall` en Linux). En Linux son `.so` cargados vía `dlopen()`/`dlsym()` (`Common/DynamicLibrary.cpp`). Los nombres de archivo default de cada tipo de plugin (audio/RSP/input/vídeo) están fijados en `Vortex64-core/Settings.cpp` para la rama no-Windows/no-Android; deben coincidir exactamente con los `.so` que produce el CMake de cada plugin.
-- **Empaquetado:** `cmake --install` deja binarios + plugins bajo `<prefix>/lib64/project64/` con symlinks en `<prefix>/bin/`, `.desktop`, icono y asociación MIME — base lista para envolver en AppImage/Flatpak/paquete de distro; ninguno de esos formatos está generado todavía.
+- **Empaquetado:** `cmake --install` deja binarios + plugins bajo `<prefix>/lib64/vortex64/` con symlinks en `<prefix>/bin/`, `.desktop`, icono y asociación MIME — base lista para envolver en AppImage/Flatpak/paquete de distro; ninguno de esos formatos está generado todavía.
 
 ## Bugs de portabilidad reales encontrados y corregidos
 

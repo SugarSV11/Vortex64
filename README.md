@@ -8,8 +8,8 @@ Vortex64 es un emulador de N64 para Linux, derivado del núcleo de [Project64](h
 (núcleo, RSP, recompilador) con interfaz Qt6 y backends SDL2/OpenGL. Es un binario ELF:
 **sin Wine, sin Proton**.
 
-> **Versión 1.0.0.** Si encuentras un fallo, abre un
-> [issue](https://github.com/SugarSV11/Vortex64/issues) con tu sistema, la versión y los pasos para reproducirlo.
+> **Software en beta.** La versión y sus cambios están en [`Docs/CHANGELOG.md`](Docs/CHANGELOG.md). Si encuentras un fallo, abre un
+> [issue](https://github.com/SugarSV11/Vortex64/issues) con tu sistema, la versión (`--version`) y los pasos para reproducirlo.
 > La compatibilidad varía según el juego: consulta [Limitaciones conocidas](#limitaciones-conocidas).
 
 ![Biblioteca de Vortex64](Docs/img/library.png)
@@ -34,6 +34,8 @@ Vortex64 es un emulador de N64 para Linux, derivado del núcleo de [Project64](h
 chmod +x Vortex64-x86_64.AppImage
 ./Vortex64-x86_64.AppImage
 ```
+
+Requiere un sistema x86-64 con **glibc 2.35 o posterior** (Ubuntu 22.04, Debian 12, Fedora 36 o más nuevos) y X11 o Xwayland.
 
 Necesitas tus **propias ROMs**. Este proyecto no incluye ni distribuye ninguna ROM ni contenido de Nintendo.
 
@@ -73,10 +75,11 @@ Los tests que necesitan pantalla real, mando o una ROM comercial están en `Scri
 packaging/linux/build-appimage.sh   # genera Vortex64-x86_64.AppImage
 ```
 
-Para que corra en cualquier distro (Fedora/Atomic, Ubuntu, Debian, Arch, openSUSE…) se compila en un sistema
-con glibc antigua: el workflow `.github/workflows/release.yml` lo hace en ubuntu-22.04. Las librerías se
-copian sin modificar (el `patchelf` de linuxdeploy corrompe las librerías modernas) y `check-elf-integrity.py`
-lo verifica.
+El AppImage solo corre en sistemas con una glibc igual o más nueva que la del sistema donde se compiló. Por eso el de
+las releases se construye en ubuntu-22.04 (`.github/workflows/release.yml`), y el script **se detiene** si algún binario
+pide más que glibc 2.35. Para un AppImage solo para tu equipo: `MAX_GLIBC=any packaging/linux/build-appimage.sh`.
+Las librerías se copian sin modificar (el `patchelf` de linuxdeploy corrompe las librerías modernas) y
+`check-elf-integrity.py` lo verifica. `appimagetool` y su runtime se descargan en versiones fijas y se comprueba su SHA256.
 
 ## Estado
 
@@ -90,8 +93,9 @@ lo verifica.
 
 ## Compatibilidad
 
-Los resultados por juego se llevan en [`Docs/COMPATIBILITY.md`](Docs/COMPATIBILITY.md). Todavía no se ha probado
-ningún juego: todas las filas están en *Pendiente*. Los reportes en [Issues](https://github.com/SugarSV11/Vortex64/issues) son bienvenidos.
+Los resultados por juego se llevan en [`Docs/COMPATIBILITY.md`](Docs/COMPATIBILITY.md). Durante el desarrollo se han
+usado juegos reales (ver el [changelog](Docs/CHANGELOG.md)), pero ninguno se ha jugado de principio a fin como prueba de
+compatibilidad: las filas de la tabla siguen en *Pendiente*. Los reportes en [Issues](https://github.com/SugarSV11/Vortex64/issues) son bienvenidos.
 
 ## Limitaciones conocidas
 
@@ -118,6 +122,6 @@ Nintendo 64 es marca de Nintendo; este proyecto no está afiliado a Nintendo ni 
 ## English summary
 
 Vortex64 is a native Linux port of the Project64 core with a Qt6 UI and SDL2/OpenGL backends
-(no Wine/Proton). **Beta software.** Download the AppImage from
+(no Wine/Proton). **Beta software** (needs glibc 2.35+). Download the AppImage from
 [Releases](https://github.com/SugarSV11/Vortex64/releases), `chmod +x` it and run it; bring your own ROMs.
 Build: `cmake -S . -B build -G Ninja && cmake --build build` (see dependencies above). GPLv2.

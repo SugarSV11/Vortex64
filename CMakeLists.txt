@@ -36,6 +36,10 @@ endif()
 
 find_package(Threads REQUIRED)
 
+# Link libGL.so.1, which every desktop has, and not GLVND's libOpenGL.so.0 (a separate package that some
+# systems lack: the program did not start there). The same for every target and for Qt's own lookup.
+set(OpenGL_GL_PREFERENCE LEGACY)
+
 add_subdirectory(Source/3rdParty/asmjit)
 add_subdirectory(Source/3rdParty/softfloat-3e)
 add_subdirectory(Source/3rdParty/7zip-decoder)

@@ -109,7 +109,7 @@ TxHiResCache::TxHiResCache(int maxwidth, int maxheight, int maxbpp, int options,
     if (getenv("PJ64_VIDEO_REPORT") != nullptr)
     {
         // (for the tests: how many textures of the pack were read)
-        fprintf(stderr, "[Project64 Video] hires cache: %zu textures\n", _cache.size());
+        fprintf(stderr, "[Vortex64 Video] hires cache: %zu textures\n", _cache.size());
     }
 }
 

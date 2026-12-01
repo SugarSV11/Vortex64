@@ -60,7 +60,9 @@ public:
         if (Code == QLatin1String("es") && QCoreApplication::instance() != nullptr)
         {
             Translator = new QTranslator(QCoreApplication::instance());
-            if (Translator->load(QStringLiteral("qtbase_es"), QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
+            // (the AppImage carries its own copy: usr/lib64/vortex64/../../translations; else Qt's folder)
+            const QString Bundled = QCoreApplication::applicationDirPath() + QStringLiteral("/../../translations");
+            if (Translator->load(QStringLiteral("qtbase_es"), Bundled) || Translator->load(QStringLiteral("qtbase_es"), QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
             {
                 QCoreApplication::installTranslator(Translator);
             }

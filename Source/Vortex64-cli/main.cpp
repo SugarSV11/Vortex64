@@ -17,11 +17,26 @@
 #include <Vortex64-core/Settings.h>
 #include <Common/path.h>
 
+#include "../Vortex64-gui/Vortex/Version.h"
 #include "LinuxNotification.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
+
+static void PrintUsage(FILE * Out, const char * Program)
+{
+    fprintf(Out,
+            "Usage: %s <ROM> [options]\n"
+            "\n"
+            "  --plugin-dir DIR   load the plugins from DIR\n"
+            "  --recompiler       use the recompiler for this run\n"
+            "  --interpreter      use the interpreter for this run\n"
+            "  -h, --help         show this help and exit\n"
+            "  -v, --version      show the version and exit\n",
+            Program);
+}
 
 class CLinuxRenderWindow : public RenderWindow
 {
@@ -45,6 +60,27 @@ static void OnQuitSignal(int)
 
 int main(int argc, char ** argv)
 {
+    // Answered before AppInit(): asking for help must not touch the user's settings or logs
+    for (int i = 1; i < argc; i++)
+    {
+        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0)
+        {
+            PrintUsage(stdout, argv[0]);
+            return 0;
+        }
+        if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0)
+        {
+            printf("Vortex64 %s\n", VORTEX_VERSION_STR);
+            return 0;
+        }
+    }
+    if (argc >= 2 && argv[1][0] == '-')
+    {
+        fprintf(stderr, "The ROM must be the first argument, got '%s'\n\n", argv[1]);
+        PrintUsage(stderr, argv[0]);
+        return 2;
+    }
+
     signal(SIGINT, OnQuitSignal);
     signal(SIGTERM, OnQuitSignal);
     // The video plugin (Vortex64-video/Renderer/OGLglitchmain.cpp) needs a
@@ -65,7 +101,7 @@ int main(int argc, char ** argv)
 
     if (argc < 2)
     {
-        printf("Usage: %s <ROM> [--plugin-dir DIR] [--recompiler|--interpreter]\n", argv[0]);
+        PrintUsage(stdout, argv[0]);
         return 0;
     }
 

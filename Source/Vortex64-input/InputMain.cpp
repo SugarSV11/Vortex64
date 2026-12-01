@@ -117,9 +117,9 @@ EXPORT void CALL GetDllInfo(PLUGIN_INFO * PluginInfo)
     PluginInfo->Version = CONTROLLER_SPECS_VERSION;
     PluginInfo->Type = PLUGIN_TYPE_CONTROLLER;
 #ifdef _DEBUG
-    sprintf(PluginInfo->Name, "Project64 input plugin (Debug): %s", VER_FILE_VERSION_STR);
+    sprintf(PluginInfo->Name, "Vortex64 input plugin (Debug): %s", VER_FILE_VERSION_STR);
 #else
-    sprintf(PluginInfo->Name, "Project64 input plugin: %s", VER_FILE_VERSION_STR);
+    sprintf(PluginInfo->Name, "Vortex64 input plugin: %s", VER_FILE_VERSION_STR);
 #endif
     PluginInfo->Reserved2 = true;
     PluginInfo->Reserved1 = false;

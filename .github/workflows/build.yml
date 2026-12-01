@@ -15,9 +15,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build pkg-config \
             libsdl2-dev qt6-base-dev libqt6dbus6 libgl-dev libx11-dev \
-            libpipewire-0.3-dev libasound2-dev libfreetype-dev libpng-dev
+            libpipewire-0.3-dev libasound2-dev libfreetype-dev libpng-dev libxtst-dev
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPJ64_GLIDEN64=OFF
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build
       - name: Tests

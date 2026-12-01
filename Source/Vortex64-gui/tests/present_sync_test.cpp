@@ -450,7 +450,7 @@ int main(int argc, char ** argv)
         Window.OpenImage(Rom);
         CHECK(WaitFor(Running, 30000));
         Pump(2500);
-        CHECK(Running() && g_Plugins->Gfx() != nullptr && Other == g_Plugins->Gfx()->PluginName() ? true : (g_Plugins->Gfx() != nullptr && strstr(g_Plugins->Gfx()->PluginName(), Other == "libGLideN64.so" ? "GLideN64" : "Project64") != nullptr), "the other plugin runs");
+        CHECK(Running() && g_Plugins->Gfx() != nullptr && Other == g_Plugins->Gfx()->PluginName() ? true : (g_Plugins->Gfx() != nullptr && strstr(g_Plugins->Gfx()->PluginName(), Other == "libGLideN64.so" ? "GLideN64" : "Vortex64") != nullptr), "the other plugin runs");
         const PJ64_PRESENT_STATUS S = Status();
         CHECK(S.Hinted == 1 && S.Mode == PJ64_VSYNC_OFF && S.RefreshMilliHz == 120000 && S.Wanted == 0, "the new plugin has the hint of the frontend, not its own setting (%d %d %d)", S.Hinted, S.Mode, S.RefreshMilliHz);
         SetMonitor(120, PJ64_VSYNC_ON);

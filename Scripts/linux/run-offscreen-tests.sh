@@ -18,6 +18,15 @@ run() { # name, command...
     echo "$Name: ${Out:-no result}"
     echo "$Out" | grep -q "^PASS" || RC=1
 }
+# --help and --version of both programs: answered without a display, and nothing is written for the user
+export XDG_CONFIG_HOME=$TMP/config-help XDG_DATA_HOME=$TMP/data-help; mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+Help=PASS
+for Bin in vortex64 vortex64-cli; do
+    for Opt in --help -h; do Out=$(timeout -s KILL 30 "$BUILD/bin/$Bin" $Opt 2>&1) && [[ $Out == Usage:* ]] || Help="FAIL $Bin $Opt"; done
+    for Opt in --version -v; do Out=$(timeout -s KILL 30 "$BUILD/bin/$Bin" $Opt 2>&1) && [[ $Out =~ ^Vortex64\ [0-9]+\.[0-9]+\.[0-9]+$ ]] || Help="FAIL $Bin $Opt"; done
+done
+[ -z "$(find "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" -mindepth 1)" ] || Help="FAIL files written"
+echo "command-line: $Help"; [ "$Help" = PASS ] || RC=1
 run mainmenu "$BUILD/bin/mainmenu-test"
 run rombrowser "$BUILD/bin/rombrowser-test" "$TMP/roms"
 run vortex "$BUILD/bin/vortex-test"
